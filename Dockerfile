@@ -12,20 +12,20 @@ COPY ./package.json \
 COPY ./scripts ./scripts
 COPY ./prisma ./prisma
 
-# Install with lifecycle scripts enabled so @prisma/engines can download its
-# native binaries (including the schema engine needed for `migrate deploy`).
-# The package's own postinstall runs `prisma migrate deploy`, which requires a
-# live database — patch it out before installing, then restore.
+# Keep --ignore-scripts so esbuild, unrs-resolver, and other packages do not
+# run native-compilation steps that Alpine lacks build tools for.
 RUN apk add --no-cache openssl && \
-    node -e "const p=JSON.parse(require('fs').readFileSync('package.json','utf8')); \
-             delete p.scripts.postinstall; \
-             require('fs').writeFileSync('package.json', JSON.stringify(p))" && \
     for i in 1 2 3 4 5; do \
-      npm ci --fetch-retries=5 --fetch-timeout=600000 && exit 0; \
+      npm ci --ignore-scripts --fetch-retries=5 --fetch-timeout=600000 && exit 0; \
       echo "npm ci failed (attempt $i of 5), retrying in 10s..."; \
       sleep 10; \
     done; \
     exit 1
+
+# Run only the @prisma/engines postinstall to download the schema engine binary
+# (needed by `prisma migrate deploy` at container start). All other postinstalls
+# are intentionally skipped by --ignore-scripts above.
+RUN node node_modules/@prisma/engines/scripts/postinstall.js
 
 COPY ./src ./src
 COPY ./messages ./messages
@@ -72,9 +72,8 @@ COPY ./public ./public
 # schema.prisma; `prisma migrate deploy` reads it at container start.
 COPY --from=base /usr/app/prisma ./prisma
 COPY --from=base /usr/app/prisma.config.ts ./
-# Copy the Prisma CLI and its engines from the base stage. Because the base
-# stage installed with scripts enabled, @prisma/engines already contains the
-# schema engine binary needed by `migrate deploy` at container start.
+# Copy the Prisma CLI and engines (with schema engine binary) from base.
+# These are needed by `migrate deploy` in the entrypoint.
 COPY --from=base /usr/app/node_modules/prisma ./node_modules/prisma
 COPY --from=base /usr/app/node_modules/@prisma ./node_modules/@prisma
 COPY ./scripts ./scripts
