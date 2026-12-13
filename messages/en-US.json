@@ -26,7 +26,7 @@
   },
   "Footer": {
     "tagline": "No awkward money talks.",
-    "builtOn": "Built on <source>Spliit</source>"
+    "builtOn": "Built on <source>Polupay</source>"
   },
   "Expenses": {
     "title": "Expenses",
@@ -597,7 +597,7 @@
   },
   "Pwa": {
     "updateTitle": "Update available",
-    "updateDescription": "A new version of Spliit is available.",
+    "updateDescription": "A new version of Polupay is available.",
     "reload": "Reload"
   }
 }
