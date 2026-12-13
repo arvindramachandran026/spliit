@@ -72,6 +72,8 @@ RUN PRISMA_VERSION="$(node -p "require('./_prisma.json').version")" && \
 FROM node:26-alpine AS runner
 
 EXPOSE 3000/tcp
+HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
+  CMD wget -qO- http://localhost:3000/ >/dev/null 2>&1 || exit 1
 WORKDIR /usr/app
 
 ENV NODE_ENV=production
