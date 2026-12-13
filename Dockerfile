@@ -12,12 +12,16 @@ COPY ./package.json \
 COPY ./scripts ./scripts
 COPY ./prisma ./prisma
 
-# The registry occasionally resets a connection mid-install, which fails the
-# whole image build for a reason that has nothing to do with the code. Retry a
-# few times before giving up.
+# Install with lifecycle scripts enabled so @prisma/engines can download its
+# native binaries (including the schema engine needed for `migrate deploy`).
+# The package's own postinstall runs `prisma migrate deploy`, which requires a
+# live database — patch it out before installing, then restore.
 RUN apk add --no-cache openssl && \
+    node -e "const p=JSON.parse(require('fs').readFileSync('package.json','utf8')); \
+             delete p.scripts.postinstall; \
+             require('fs').writeFileSync('package.json', JSON.stringify(p))" && \
     for i in 1 2 3 4 5; do \
-      npm ci --ignore-scripts --fetch-retries=5 --fetch-timeout=600000 && exit 0; \
+      npm ci --fetch-retries=5 --fetch-timeout=600000 && exit 0; \
       echo "npm ci failed (attempt $i of 5), retrying in 10s..."; \
       sleep 10; \
     done; \
@@ -41,33 +45,6 @@ RUN npm run build
 # environment and would win, but a variable the operator *forgot* to set would
 # silently resolve to a build placeholder instead of failing. Drop it.
 RUN rm -f .next/standalone/.env
-
-# The standalone output traces its own dependencies, so the runtime stage no
-# longer installs a production node_modules. What it does still need is the
-# Prisma CLI, to run `migrate deploy` at container start — and the CLI is not
-# part of the app's module graph, so nothing traces it.
-#
-# It gets its own isolated install rather than being copied out of the base
-# stage: that stage installs with --ignore-scripts (the repo's postinstall runs
-# migrate deploy, which cannot run at build time), so @prisma/engines never
-# downloads the schema engine that `migrate deploy` needs. Installing the same
-# version here, with scripts, produces a complete self-contained CLI.
-FROM node:24-alpine AS prisma-cli
-
-WORKDIR /opt/prisma-cli
-ENV CHECKPOINT_DISABLE=1
-RUN apk add --no-cache openssl
-COPY --from=base /usr/app/node_modules/prisma/package.json ./_prisma.json
-RUN PRISMA_VERSION="$(node -p "require('./_prisma.json').version")" && \
-    rm -f ./_prisma.json && \
-    npm init -y > /dev/null && \
-    for i in 1 2 3 4 5; do \
-      npm install --no-audit --no-fund --fetch-retries=5 \
-        --fetch-timeout=600000 "prisma@${PRISMA_VERSION}" && exit 0; \
-      echo "prisma install failed (attempt $i of 5), retrying in 10s..."; \
-      sleep 10; \
-    done; \
-    exit 1
 
 FROM node:24-alpine AS runner
 
@@ -95,7 +72,11 @@ COPY ./public ./public
 # schema.prisma; `prisma migrate deploy` reads it at container start.
 COPY --from=base /usr/app/prisma ./prisma
 COPY --from=base /usr/app/prisma.config.ts ./
-COPY --from=prisma-cli /opt/prisma-cli/node_modules ./node_modules
+# Copy the Prisma CLI and its engines from the base stage. Because the base
+# stage installed with scripts enabled, @prisma/engines already contains the
+# schema engine binary needed by `migrate deploy` at container start.
+COPY --from=base /usr/app/node_modules/prisma ./node_modules/prisma
+COPY --from=base /usr/app/node_modules/@prisma ./node_modules/@prisma
 COPY ./scripts ./scripts
 
 ENTRYPOINT ["/bin/sh", "/usr/app/scripts/container-entrypoint.sh"]
