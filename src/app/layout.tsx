@@ -32,32 +32,30 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(effectiveBaseUrl),
     title: {
       default: t('metaTitle'),
-      template: '%s · Spliit',
+      template: '%s · Polupay',
     },
     description:
-      'Spliit is a minimalist web application to share expenses with friends and family. No ads, no account, no problem.',
+      'Polupay — split expenses with friends and family, settle up fast. No awkward money talks.',
     openGraph: {
       title: t('metaTitle'),
       description:
-        'Spliit is a minimalist web application to share expenses with friends and family. No ads, no account, no problem.',
+        'Polupay — split expenses with friends and family, settle up fast. No awkward money talks.',
       images: `/banner.png`,
       type: 'website',
       url: '/',
     },
     twitter: {
       card: 'summary_large_image',
-      creator: '@scastiel',
-      site: '@scastiel',
       images: `/banner.png`,
       title: t('metaTitle'),
       description:
-        'Spliit is a minimalist web application to share expenses with friends and family. No ads, no account, no problem.',
+        'Polupay — split expenses with friends and family, settle up fast. No awkward money talks.',
     },
     appleWebApp: {
       capable: true,
-      title: 'Spliit',
+      title: 'Polupay',
     },
-    applicationName: 'Spliit',
+    applicationName: 'Polupay',
     icons: [
       {
         url: '/android-chrome-192x192.png',

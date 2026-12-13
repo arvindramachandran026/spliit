@@ -25,10 +25,10 @@ export function ShareQrCodeDialog({ url, groupName }: Props) {
   const [logoDataUrl, setLogoDataUrl] = useState<string>('')
 
   useEffect(() => {
-    // Load the Spliit logo and convert it to a data URL
+    // Load the Polupay logo and convert it to a data URL
     const loadLogo = async () => {
       try {
-        const response = await fetch('/logo/192x192.png')
+        const response = await fetch('/polupay-logo.svg')
         const blob = await response.blob()
         const reader = new FileReader()
         reader.onloadend = () => {

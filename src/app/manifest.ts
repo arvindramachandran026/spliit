@@ -2,15 +2,15 @@ import { MetadataRoute } from 'next'
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Spliit',
-    short_name: 'Spliit',
+    name: 'Polupay',
+    short_name: 'Polupay',
     description:
-      'A minimalist web application to share expenses with friends and family. No ads, no account, no problem.',
+      'Split expenses with friends and family, settle up fast. No awkward money talks.',
     start_url: '/groups',
     id: '/groups',
     display: 'standalone',
     background_color: '#fff',
-    theme_color: '#047857',
+    theme_color: '#FF4FA3',
     icons: [
       {
         src: '/logo/48x48.png',
