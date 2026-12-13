@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 82" fill="none">
+  <!-- Left ear (pink) -->
+  <polygon points="17,28 22,8 30,24" fill="#FF4FA3" stroke="#17173A" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Right ear (yellow) -->
+  <polygon points="34,24 42,8 47,28" fill="#FFD400" stroke="#17173A" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Cat face -->
+  <circle cx="32" cy="32" r="17" fill="#FFF6DC" stroke="#17173A" stroke-width="2"/>
+  <!-- Left eye -->
+  <ellipse cx="25" cy="30" rx="2.5" ry="3" fill="#17173A"/>
+  <!-- Right eye -->
+  <ellipse cx="39" cy="30" rx="2.5" ry="3" fill="#17173A"/>
+  <!-- Nose -->
+  <polygon points="32,35 29.5,38.5 34.5,38.5" fill="#FF4FA3"/>
+  <!-- Mouth -->
+  <path d="M29.5 38.5 Q32 41 34.5 38.5" stroke="#17173A" stroke-width="1.2" stroke-linecap="round" fill="none"/>
+  <!-- Whiskers left -->
+  <line x1="8" y1="33" x2="22" y2="34.5" stroke="#17173A" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+  <line x1="8" y1="37" x2="22" y2="37" stroke="#17173A" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+  <!-- Whiskers right -->
+  <line x1="42" y1="34.5" x2="56" y2="33" stroke="#17173A" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+  <line x1="42" y1="37" x2="56" y2="37" stroke="#17173A" stroke-width="1" stroke-linecap="round" opacity="0.5"/>
+  <!-- Stem from chin -->
+  <line x1="32" y1="49" x2="32" y2="60" stroke="#17173A" stroke-width="2.5" stroke-linecap="round"/>
+  <!-- Fork node -->
+  <circle cx="32" cy="60" r="3.5" fill="#17173A"/>
+  <!-- Left branch (pink) -->
+  <line x1="32" y1="60" x2="14" y2="76" stroke="#FF4FA3" stroke-width="2.5" stroke-linecap="round"/>
+  <polyline points="8,70 14,76 20,70" fill="none" stroke="#FF4FA3" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Right branch (yellow) -->
+  <line x1="32" y1="60" x2="50" y2="76" stroke="#FFD400" stroke-width="2.5" stroke-linecap="round"/>
+  <polyline points="44,70 50,76 56,70" fill="none" stroke="#FFD400" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

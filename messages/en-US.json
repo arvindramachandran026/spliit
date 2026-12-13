@@ -1,10 +1,16 @@
 {
   "Homepage": {
-    "title": "Share <strong>Expenses</strong> with <strong>Friends & Family</strong>",
-    "metaTitle": "Spliit · Share Expenses with Friends & Family",
-    "description": "Welcome to your new <strong>Spliit</strong> instance !",
+    "title": "No awkward <strong>money talks.</strong>",
+    "metaTitle": "Polupay · Split expenses, effortlessly",
+    "description": "Add expenses, split fairly, settle up fast — with anyone, anywhere.",
+    "feature1Title": "Group expenses",
+    "feature1Body": "Create a group, add members, log every expense. Polupay tracks who paid what.",
+    "feature2Title": "Fair splits",
+    "feature2Body": "Split equally or by custom amounts. Everyone sees exactly what they owe.",
+    "feature3Title": "Settle smart",
+    "feature3Body": "Polupay calculates the minimum payments needed so no one is running around chasing cash.",
     "button": {
-      "groups": "Go to groups",
+      "groups": "Get started",
       "github": "GitHub"
     }
   },
@@ -19,8 +25,8 @@
     "retry": "Try again"
   },
   "Footer": {
-    "madeIn": "Made in Montréal, Québec 🇨🇦",
-    "builtBy": "Built by <author>Sebastien Castiel</author> and <source>contributors</source>"
+    "tagline": "No awkward money talks.",
+    "builtOn": "Built on <source>Spliit</source>"
   },
   "Expenses": {
     "title": "Expenses",
@@ -350,8 +356,8 @@
     "title": "Balances",
     "description": "This is the amount that each participant paid or was paid for.",
     "Reimbursements": {
-      "title": "Suggested reimbursements",
-      "description": "Here are suggestions for optimized reimbursements between participants.",
+      "title": "Who owes whom",
+      "description": "Settle up with the minimum number of payments.",
       "noImbursements": "It looks like your group doesn’t need any reimbursement 😁",
       "owes": "<strong>{from}</strong> owes <strong>{to}</strong>",
       "markAsPaid": "Mark as paid"

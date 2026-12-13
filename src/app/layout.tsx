@@ -13,10 +13,18 @@ import { TRPCProvider } from '@/trpc/client'
 import type { Metadata, Viewport } from 'next'
 import { NextIntlClientProvider, useTranslations } from 'next-intl'
 import { getLocale, getMessages, getTranslations } from 'next-intl/server'
+import { Bricolage_Grotesque } from 'next/font/google'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Suspense } from 'react'
 import './globals.css'
+
+const bricolage = Bricolage_Grotesque({
+  subsets: ['latin'],
+  weight: ['800'],
+  variable: '--font-display',
+  display: 'swap',
+})
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('Homepage')
@@ -66,26 +74,30 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: '#047857',
+  themeColor: '#FF4FA3',
 }
 
 function Content({ children }: { children: React.ReactNode }) {
   const t = useTranslations()
   return (
     <TRPCProvider>
-      <header className="fixed top-0 left-0 right-0 h-16 flex justify-between bg-white dark:bg-gray-950 bg-opacity-50 dark:bg-opacity-50 p-2 border-b backdrop-blur-sm z-50">
+      <header className="fixed top-0 left-0 right-0 h-16 flex justify-between bg-card/80 p-2 border-b backdrop-blur-sm z-50">
         <Link
-          className="flex items-center gap-2 hover:scale-105 transition-transform"
+          className="flex items-center gap-2 px-3 hover:scale-105 transition-transform"
           href="/"
         >
-          <h1>
-            <Image
-              src="/logo-with-text.png"
-              className="m-1 h-auto w-auto"
-              width={(35 * 522) / 180}
-              height={35}
-              alt="Spliit"
-            />
+          <Image
+            src="/polupay-logo.svg"
+            alt=""
+            width={22}
+            height={28}
+            className="shrink-0"
+          />
+          <h1
+            className="text-xl font-extrabold tracking-tight text-foreground"
+            style={{ fontFamily: 'var(--font-display, "Bricolage Grotesque"), sans-serif' }}
+          >
+            Polupay
           </h1>
         </Link>
         <div role="navigation" aria-label="Menu" className="flex">
@@ -112,39 +124,26 @@ function Content({ children }: { children: React.ReactNode }) {
 
       <div className="pt-16 flex-1 flex flex-col">{children}</div>
 
-      <footer className="sm:p-8 md:p-16 sm:mt-16 sm:text-sm md:text-base md:mt-32 bg-slate-50 dark:bg-card border-t p-6 mt-8 flex flex-col sm:flex-row sm:justify-between gap-4 text-xs [&_a]:underline">
+      <footer className="sm:p-8 md:p-16 sm:mt-16 sm:text-sm md:text-base md:mt-32 bg-card border-t p-6 mt-8 flex flex-col sm:flex-row sm:justify-between gap-4 text-xs [&_a]:underline">
         <div className="flex flex-col space-y-2">
           <div className="sm:text-lg font-semibold text-base flex space-x-2 items-center">
-            <Link className="flex items-center gap-2" href="/">
+            <Link
+              className="flex items-center gap-2 text-2xl font-extrabold tracking-tight text-foreground"
+              style={{ fontFamily: 'var(--font-display, "Bricolage Grotesque"), sans-serif' }}
+              href="/"
+            >
               <Image
-                src="/logo-with-text.png"
-                className="m-1 h-auto w-auto"
-                width={(35 * 522) / 180}
-                height={35}
-                alt="Spliit"
+                src="/polupay-logo.svg"
+                alt=""
+                width={26}
+                height={32}
+                className="shrink-0"
               />
+              Polupay
             </Link>
           </div>
-          <div className="flex flex-col space-y a--no-underline-text-white">
-            <span>{t('Footer.madeIn')}</span>
-            <span>
-              {t.rich('Footer.builtBy', {
-                author: (txt) => (
-                  <a href="https://scastiel.dev" target="_blank" rel="noopener">
-                    {txt}
-                  </a>
-                ),
-                source: (txt) => (
-                  <a
-                    href="https://github.com/spliit-app/spliit/graphs/contributors"
-                    target="_blank"
-                    rel="noopener"
-                  >
-                    {txt}
-                  </a>
-                ),
-              })}
-            </span>
+          <div className="flex flex-col space-y-1 text-muted-foreground">
+            <span>{t('Footer.tagline')}</span>
           </div>
         </div>
       </footer>
@@ -166,9 +165,10 @@ export default async function RootLayout({
       lang={locale}
       dir={['ar', 'he'].includes(locale) ? 'rtl' : 'ltr'}
       suppressHydrationWarning
+      className={bricolage.variable}
     >
-      <ApplePwaSplash icon="/logo-with-text.png" color="#047857" />
-      <body className="min-h-[100dvh] flex flex-col items-stretch bg-slate-50 bg-opacity-30 dark:bg-background">
+      <ApplePwaSplash icon="/logo-with-text.png" color="#FF4FA3" />
+      <body className="min-h-[100dvh] flex flex-col items-stretch bg-background">
         <NextIntlClientProvider messages={messages}>
           {/* Rendered inside the provider because it reads translations via
               `useTranslations`, which needs NextIntlClientProvider in its

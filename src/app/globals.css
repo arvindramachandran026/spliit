@@ -3,59 +3,60 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 163 94% 24%;
-    --primary-foreground: 0 100% 100%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 84.2% 60.2%;
+    /* ── Riso Zine Light ── paper + ink ── */
+    --background: 42 36% 92%;          /* #F3EEE1  paper */
+    --foreground: 240 43% 16%;         /* #17173A  ink */
+    --card: 55 100% 99%;               /* #FFFDF6  card surface */
+    --card-foreground: 240 43% 16%;
+    --popover: 55 100% 99%;
+    --popover-foreground: 240 43% 16%;
+    --primary: 329 100% 65%;           /* #FF4FA3  hot pink */
+    --primary-foreground: 240 43% 16%; /* ink on pink */
+    --secondary: 42 25% 87%;           /* #EAE4D2  card-2 */
+    --secondary-foreground: 240 43% 16%;
+    --muted: 42 25% 87%;
+    --muted-foreground: 240 14% 41%;   /* #5A5A78 */
+    --accent: 50 100% 50%;             /* #FFD400  yellow */
+    --accent-foreground: 240 43% 16%;
+    --destructive: 10 85% 48%;         /* #E5330F */
     --destructive-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 142.1 76.2% 36.3%;
-    --radius: 0.5rem;
-    --chart-1: 173 58% 39%;
-    --chart-2: 12 76% 61%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --border: 240 43% 16%;             /* ink border */
+    --input: 240 43% 16%;
+    --ring: 329 100% 65%;
+    --radius: 0.875rem;                /* 14px */
+    --chart-1: 329 100% 65%;
+    --chart-2: 50 100% 50%;
+    --chart-3: 154 100% 33%;
+    --chart-4: 10 85% 48%;
+    --chart-5: 240 43% 16%;
   }
 
   .dark {
-    --background: 20 14.3% 4.1%;
-    --foreground: 0 0% 95%;
-    --card: 24 9.8% 10%;
-    --card-foreground: 0 0% 95%;
-    --popover: 0 0% 9%;
-    --popover-foreground: 0 0% 95%;
-    --primary: 161 90% 45%;
-    --primary-foreground: 144.9 80.4% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 15%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 12 6.5% 15.1%;
-    --accent-foreground: 0 0% 98%;
-    /* --destructive: 0 62.8% 30.6%; */
-    --destructive: 0 87% 47%;
-    --destructive-foreground: 0 85.7% 97.3%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 142.4 71.8% 29.2%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
+    /* ── Riso Zine Dark ── dark paper + cream ink ── */
+    --background: 240 41% 12%;         /* #12122B */
+    --foreground: 43 100% 93%;         /* #FFF6DC  cream */
+    --card: 240 39% 19%;               /* #1E1E44 */
+    --card-foreground: 43 100% 93%;
+    --popover: 240 39% 19%;
+    --popover-foreground: 43 100% 93%;
+    --primary: 329 100% 65%;           /* #FF4FA3  stays fluorescent */
+    --primary-foreground: 240 43% 16%; /* dark ink on pink */
+    --secondary: 240 35% 25%;          /* #2A2A58 */
+    --secondary-foreground: 43 100% 93%;
+    --muted: 240 35% 25%;
+    --muted-foreground: 241 15% 66%;   /* #9C9BB8 */
+    --accent: 50 100% 50%;             /* #FFD400  yellow stays */
+    --accent-foreground: 240 43% 16%;
+    --destructive: 10 85% 48%;
+    --destructive-foreground: 43 100% 93%;
+    --border: 43 100% 93%;             /* cream border */
+    --input: 43 100% 93%;
+    --ring: 329 100% 65%;
+    --chart-1: 329 100% 65%;
+    --chart-2: 50 100% 50%;
+    --chart-3: 154 69% 60%;
+    --chart-4: 10 85% 65%;
+    --chart-5: 43 100% 93%;
   }
 }
 
@@ -68,10 +69,42 @@
   }
 }
 
-.landing-header {
-  @apply bg-gradient-to-br from-emerald-800 to-emerald-600 dark:from-emerald-300 dark:to-emerald-600 bg-clip-text;
+/* ── Riso Zine treatment (outside @layer — wins over Tailwind utilities) ── */
+
+/* Shadow colours per mode */
+:root { --riso-shadow: 3px 3px 0 hsl(240 43% 16%); }
+.dark  { --riso-shadow: 3px 3px 0 hsl(329 100% 65%); }
+
+/* Display headings */
+h1, h2, h3 {
+  font-family: var(--font-display, 'Bricolage Grotesque'), sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.025em;
 }
 
+/* Hard offset shadows on shadcn Card (rounded-lg border bg-card …) */
+.rounded-lg.border,
+.rounded-xl.border {
+  border-width: 2px;
+  box-shadow: var(--riso-shadow);
+}
+
+/* Hard shadow on primary buttons; press-down on active */
+button.bg-primary,
+a.bg-primary {
+  box-shadow: var(--riso-shadow);
+  transition: box-shadow 0.1s ease, translate 0.1s ease;
+}
+button.bg-primary:active,
+a.bg-primary:active {
+  box-shadow: none;
+  translate: 3px 3px;
+}
+
+/* Landing heading — pink instead of emerald gradient */
+.landing-header {
+  color: hsl(var(--primary));
+}
 .landing-header strong {
-  @apply font-bold text-transparent;
+  font-weight: 800;
 }
