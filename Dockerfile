@@ -46,6 +46,19 @@ RUN npm run build
 # silently resolve to a build placeholder instead of failing. Drop it.
 RUN rm -f .next/standalone/.env
 
+# ─── Prisma CLI stage ────────────────────────────────────────────────────────
+# Install prisma (and ALL its transitive JS deps: effect, c12, mysql2, etc.)
+# in a clean isolated directory so we can copy them wholesale into the runner.
+# Using --ignore-scripts skips native-compilation; the schema engine binary
+# comes from base's @prisma/engines which ran its postinstall separately.
+FROM node:24-alpine AS prisma-cli
+COPY --from=base /usr/app/node_modules/prisma/package.json /tmp/prisma-ver.json
+RUN mkdir /prisma-cli && \
+    printf '{}' > /prisma-cli/package.json && \
+    cd /prisma-cli && \
+    PRISMA_VER=$(node -p "require('/tmp/prisma-ver.json').version") && \
+    npm install --no-audit --no-fund --ignore-scripts "prisma@${PRISMA_VER}"
+
 FROM node:24-alpine AS runner
 
 EXPOSE 3000/tcp
@@ -72,10 +85,12 @@ COPY ./public ./public
 # schema.prisma; `prisma migrate deploy` reads it at container start.
 COPY --from=base /usr/app/prisma ./prisma
 COPY --from=base /usr/app/prisma.config.ts ./
-# Copy the Prisma CLI and engines (with schema engine binary) from base.
-# These are needed by `migrate deploy` in the entrypoint.
-COPY --from=base /usr/app/node_modules/prisma ./node_modules/prisma
+# 1. Bring in ALL prisma transitive JS deps (effect, c12, mysql2, deepmerge-ts…)
+COPY --from=prisma-cli /prisma-cli/node_modules ./node_modules
+# 2. Override @prisma with base's copy — it has the downloaded schema engine binary.
 COPY --from=base /usr/app/node_modules/@prisma ./node_modules/@prisma
+# 3. Override the CLI itself with base's copy (same version, just for consistency).
+COPY --from=base /usr/app/node_modules/prisma ./node_modules/prisma
 COPY ./scripts ./scripts
 
 ENTRYPOINT ["/bin/sh", "/usr/app/scripts/container-entrypoint.sh"]
