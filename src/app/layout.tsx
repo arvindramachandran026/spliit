@@ -81,7 +81,7 @@ function Content({ children }: { children: React.ReactNode }) {
     <TRPCProvider>
       <header className="fixed top-0 left-0 right-0 h-16 flex justify-between bg-card/80 p-2 border-b backdrop-blur-sm z-50">
         <Link
-          className="flex items-center gap-2 px-3 hover:scale-105 transition-transform"
+          className="flex items-center gap-2 px-1 sm:px-3 hover:scale-105 transition-transform"
           href="/"
         >
           <Image
@@ -105,7 +105,7 @@ function Content({ children }: { children: React.ReactNode }) {
                 variant="ghost"
                 size="sm"
                 asChild
-                className="-my-3 text-primary"
+                className="-my-3 px-2 text-primary sm:px-3"
               >
                 <Link href="/groups">{t('Header.groups')}</Link>
               </Button>

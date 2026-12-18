@@ -78,7 +78,7 @@ export function ExpensesDialog({
                     className="flex items-center justify-between gap-2 px-6 py-3 text-sm hover:bg-accent"
                   >
                     <div className="min-w-0">
-                      <div className="truncate">{expense.title}</div>
+                      <div className="break-words">{expense.title}</div>
                       <div className="text-xs text-muted-foreground">
                         {formatDateOnly(expense.expenseDate, locale, {
                           dateStyle: 'medium',

@@ -18,14 +18,14 @@ export function ChartTypeToggle({
   return (
     <div
       aria-label={t('chartTypeLabel')}
-      className="inline-flex h-8 shrink-0 rounded-md border border-input bg-background"
+      className="inline-flex h-9 shrink-0 rounded-md sm:h-8 border border-input bg-background"
       role="group"
     >
       <Button
         aria-label={t('ChartTypes.bars')}
         aria-pressed={chartType === 'bars'}
         className={cn(
-          'h-7 w-8 rounded-r-none border-0 px-2',
+          'h-full w-10 rounded-r-none sm:w-8 border-0 px-2',
           chartType === 'bars' && 'bg-accent text-accent-foreground',
         )}
         onClick={() => onChartTypeChange('bars')}
@@ -39,7 +39,7 @@ export function ChartTypeToggle({
         aria-label={t('ChartTypes.columns')}
         aria-pressed={chartType === 'columns'}
         className={cn(
-          'h-7 w-8 rounded-l-none border-0 px-2',
+          'h-full w-10 rounded-l-none sm:w-8 border-0 px-2',
           chartType === 'columns' && 'bg-accent text-accent-foreground',
         )}
         onClick={() => onChartTypeChange('columns')}

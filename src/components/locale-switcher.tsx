@@ -16,8 +16,14 @@ export function LocaleSwitcher() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="sm" className="-my-3 text-primary">
-          <span>{localeLabels[locale]}</span>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-my-3 px-2 text-primary sm:px-3"
+        >
+          <span className="max-w-16 truncate sm:max-w-none">
+            {localeLabels[locale]}
+          </span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent>

@@ -16,7 +16,7 @@ export const GroupHeader = () => {
           {isLoading ? (
             <Skeleton className="mt-1.5 mb-1.5 h-5 w-32" />
           ) : (
-            <div className="flex">{group.name}</div>
+            <div className="break-words">{group.name}</div>
           )}
         </Link>
       </h1>

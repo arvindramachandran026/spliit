@@ -41,17 +41,17 @@ export function GroupTabs({ groupId }: Props) {
         router.push(`/groups/${groupId}/${value}`)
       }}
     >
-      <TabsList>
+      <TabsList className="flex h-11 w-full md:inline-flex md:h-10 md:w-auto">
         {tabs.map(({ value, label, Icon }) => (
           <TabsTrigger
             key={value}
             value={value}
             title={label}
             aria-label={label}
-            className="gap-2"
+            className="h-full flex-1 gap-2 px-0 md:h-auto md:flex-none md:px-3"
           >
             <Icon className="w-4 h-4" />
-            <span className="hidden sm:inline">{label}</span>
+            <span className="hidden md:inline">{label}</span>
           </TabsTrigger>
         ))}
       </TabsList>

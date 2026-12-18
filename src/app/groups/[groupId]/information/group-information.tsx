@@ -34,7 +34,7 @@ export default function GroupInformation({ groupId }: { groupId: string }) {
             {t('description')}
           </CardDescription>
         </CardHeader>
-        <CardContent className="prose prose-sm sm:prose-base max-w-full whitespace-break-spaces">
+        <CardContent className="prose prose-sm sm:prose-base max-w-full whitespace-break-spaces break-words">
           {isLoading ? (
             <div className="py-1 flex flex-col gap-2">
               <Skeleton className="h-3 w-3/4" />

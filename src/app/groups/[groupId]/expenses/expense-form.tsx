@@ -1122,7 +1122,7 @@ export function ExpenseForm({
                             }`}
                             className="flex flex-wrap gap-y-4 items-center border-t last-of-type:border-b last-of-type:!mb-4 -mx-6 px-6 py-3"
                           >
-                            <FormItem className="flex-1 flex flex-row items-start space-x-3 space-y-0">
+                            <FormItem className="flex-1 min-w-[8rem] flex flex-row items-start space-x-3 space-y-0">
                               <FormControl>
                                 <Checkbox
                                   checked={isSelected}
@@ -1155,11 +1155,11 @@ export function ExpenseForm({
                                   }}
                                 />
                               </FormControl>
-                              <FormLabel className="text-sm font-normal flex-1">
+                              <FormLabel className="text-sm font-normal flex-1 min-w-0 break-words">
                                 {name}
                                 {isSelected &&
                                   !form.watch('isReimbursement') && (
-                                    <span className="text-muted-foreground ml-2">
+                                    <span className="text-muted-foreground ml-2 inline-block whitespace-nowrap">
                                       (
                                       {formatCurrency(
                                         groupCurrency,
@@ -1210,7 +1210,7 @@ export function ExpenseForm({
                                   )}
                               </FormLabel>
                             </FormItem>
-                            <div className="flex flex-wrap justify-end gap-y-2">
+                            <div className="ml-auto flex flex-wrap justify-end gap-y-2">
                               {form.getValues().splitMode === 'BY_AMOUNT' &&
                                 !!conversionRequired && (
                                   <FormFieldScope
@@ -1228,7 +1228,7 @@ export function ExpenseForm({
                                         <FormControl>
                                           <Input
                                             key={String(!isSelected)}
-                                            className="text-base w-[80px] -my-2"
+                                            className="text-base w-[108px] -my-2"
                                             type="text"
                                             inputMode="decimal"
                                             disabled={!isSelected}
@@ -1310,7 +1310,7 @@ export function ExpenseForm({
                                       <FormControl>
                                         <Input
                                           key={String(!isSelected)}
-                                          className="text-base w-[80px] -my-2"
+                                          className="text-base w-[108px] -my-2"
                                           type="text"
                                           disabled={!isSelected}
                                           value={cleared ? '' : row?.shares}

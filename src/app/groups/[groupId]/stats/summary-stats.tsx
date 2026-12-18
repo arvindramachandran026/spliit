@@ -95,7 +95,7 @@ function SummaryGrid({
             : '—'}
         </span>
         {summary.largestExpense && (
-          <div className="truncate text-xs text-muted-foreground">
+          <div className="break-words text-xs text-muted-foreground">
             {summary.largestExpense.title}
           </div>
         )}

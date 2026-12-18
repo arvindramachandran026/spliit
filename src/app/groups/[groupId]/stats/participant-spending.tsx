@@ -65,20 +65,27 @@ function ParticipantTable({
   return (
     <Table>
       <TableHeader>
-        <TableRow>
-          <TableHead className="h-8 px-2">{t('participant')}</TableHead>
-          <TableHead className="h-8 px-2 text-right">{t('paid')}</TableHead>
+        {/* On phones the name gets its own line above the three figures;
+            four columns do not fit next to each other. */}
+        <TableRow className="grid grid-cols-3 sm:table-row">
+          <TableHead className="hidden h-8 px-2 sm:table-cell">
+            {t('participant')}
+          </TableHead>
+          <TableHead className="h-8 px-2 sm:text-right">{t('paid')}</TableHead>
           <TableHead className="h-8 px-2 text-right">{t('count')}</TableHead>
           <TableHead className="h-8 px-2 text-right">{t('share')}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {participants.map((participant) => (
-          <TableRow key={participant.participantId}>
-            <TableCell className="p-2 font-medium">
+          <TableRow
+            key={participant.participantId}
+            className="grid grid-cols-3 sm:table-row"
+          >
+            <TableCell className="col-span-3 min-w-0 break-words p-2 pb-0 font-medium sm:pb-2">
               {participant.name}
             </TableCell>
-            <TableCell className="p-2 text-right tabular-nums">
+            <TableCell className="p-2 tabular-nums sm:text-right">
               {formatCurrency(currency, participant.paid, locale)}
             </TableCell>
             <TableCell className="p-2 text-right tabular-nums text-muted-foreground">

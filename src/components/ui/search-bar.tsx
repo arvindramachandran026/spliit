@@ -26,7 +26,7 @@ const SearchBar = React.forwardRef<HTMLInputElement, InputProps>(
         <Input
           type={type}
           className={cn(
-            'pl-10 text-sm focus:text-base bg-muted border-none text-muted-foreground',
+            'pl-10 bg-muted border-none text-muted-foreground',
             className,
           )}
           ref={ref}

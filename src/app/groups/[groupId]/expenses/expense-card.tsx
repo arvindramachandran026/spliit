@@ -88,9 +88,9 @@ export function ExpenseCard({
     >
       <CategoryIcon
         category={expense.category}
-        className="w-4 h-4 mr-2 mt-0.5 text-muted-foreground"
+        className="w-4 h-4 mr-2 mt-0.5 shrink-0 text-muted-foreground"
       />
-      <div className="flex-1">
+      <div className="flex-1 min-w-0 break-words">
         <div className={cn('mb-1', expense.isReimbursement && 'italic')}>
           {expense.title}
         </div>
@@ -101,7 +101,7 @@ export function ExpenseCard({
           <ActiveUserBalance {...{ groupId, currency, expense }} />
         </div>
       </div>
-      <div className="flex flex-col justify-between items-end">
+      <div className="flex flex-col justify-between items-end shrink-0">
         <div
           className={cn(
             'tabular-nums whitespace-nowrap',

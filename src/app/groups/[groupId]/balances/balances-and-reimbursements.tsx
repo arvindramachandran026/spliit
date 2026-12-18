@@ -70,13 +70,16 @@ const ReimbursementsLoading = ({
       {Array(participantCount - 1)
         .fill(undefined)
         .map((_, index) => (
-          <div key={index} className="flex items-center justify-between py-3">
+          <div
+            key={index}
+            className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
             <div className="flex items-center gap-3">
               <Skeleton className="h-3 w-20" />
               <Skeleton className="h-3 w-3 rounded-full" />
               <Skeleton className="h-3 w-20" />
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-3">
               <Skeleton className="h-3 w-16" />
               <Skeleton className="h-7 w-24 rounded-md" />
             </div>

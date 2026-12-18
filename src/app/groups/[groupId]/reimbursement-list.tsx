@@ -34,18 +34,24 @@ export function ReimbursementList({
         const to = getParticipant(reimbursement.to)?.name ?? ''
         return (
           <div
-            className="flex items-center justify-between gap-4 py-3 border-b border-border last:border-b-0"
+            className="flex flex-col gap-2 py-3 border-b border-border last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
             key={index}
             data-testid="reimbursement-row"
             data-from={from}
             data-to={to}
           >
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="font-semibold truncate">{from}</span>
-              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-              <span className="font-semibold text-primary truncate">{to}</span>
+            {/* Names wrap rather than truncate: who owes whom is the point of
+                this list. The arrow stays with the payee when they wrap. */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm min-w-0">
+              <span className="font-semibold min-w-0 break-words">{from}</span>
+              <span className="flex items-center gap-2 min-w-0">
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground shrink-0 rtl:rotate-180" />
+                <span className="font-semibold text-primary min-w-0 break-words">
+                  {to}
+                </span>
+              </span>
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center justify-between gap-3 shrink-0">
               <span className="tabular-nums font-bold text-sm">
                 {formatCurrency(currency, reimbursement.amount, locale)}
               </span>

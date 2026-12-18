@@ -119,7 +119,7 @@ function CategoryBars({
                     }}
                     className="h-4 w-4 shrink-0 text-muted-foreground"
                   />
-                  <span className="truncate">
+                  <span className="min-w-0 break-words">
                     {t(`${category.grouping}.${category.name}`)}
                   </span>
                 </div>

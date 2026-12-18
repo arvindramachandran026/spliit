@@ -71,7 +71,7 @@ export function ActivityItem({
         }
       }}
     >
-      <div className="flex flex-col justify-between items-start">
+      <div className="flex flex-col justify-between items-start shrink-0 whitespace-nowrap">
         {dateStyle !== undefined && (
           <div className="mt-1 text-xs/5 text-muted-foreground">
             {formatDate(activity.time, locale, { dateStyle })}
@@ -81,7 +81,7 @@ export function ActivityItem({
           {formatDate(activity.time, locale, { timeStyle: 'short' })}
         </div>
       </div>
-      <div className="flex-1">
+      <div className="flex-1 min-w-0 break-words">
         <div className="m-1">{summary}</div>
       </div>
       {expenseExists && (
