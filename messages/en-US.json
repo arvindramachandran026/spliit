@@ -281,7 +281,8 @@
       "customRate": "Using custom rate"
     },
     "isReimbursementField": {
-      "label": "This is a reimbursement"
+      "label": "This is a reimbursement",
+      "description": "Use this when someone is paying back money they owe. It updates balances but doesn’t count as group spending."
     },
     "categoryField": {
       "label": "Category"

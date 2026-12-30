@@ -9,7 +9,39 @@ import {
   uniqueSuffix,
 } from './app'
 import { expect, test } from './fixtures'
-import { money } from './ui'
+import { fillStable, money } from './ui'
+
+test('explains the reimbursement checkbox', async ({ page }) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Reimbursement Help ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+
+  await page.goto(`/groups/${groupId}/expenses/create`)
+
+  const help =
+    'Use this when someone is paying back money they owe. It updates balances but doesn’t count as group spending.'
+  const checkbox = page.getByRole('checkbox', {
+    name: 'This is a reimbursement',
+    exact: true,
+  })
+  await expect(checkbox).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(help)).toBeVisible()
+  await expect(checkbox).toHaveAccessibleDescription(help)
+
+  // The label still toggles the checkbox, in both directions.
+  const label = page.getByText('This is a reimbursement', { exact: true })
+  await expect(checkbox).not.toBeChecked()
+  await label.click()
+  await expect(checkbox).toBeChecked()
+  await label.click()
+  await expect(checkbox).not.toBeChecked()
+
+  // An income cannot be a reimbursement, so the help goes with the checkbox.
+  await fillStable(page.locator('input[name="amount"]'), '-10')
+  await expect(checkbox).toHaveCount(0)
+  await expect(page.getByText(help)).toHaveCount(0)
+})
 
 test('settles a debt through "Mark as paid"', async ({ page }) => {
   // Two participants, so the suggested reimbursement is unique and deterministic.

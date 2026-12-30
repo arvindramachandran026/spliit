@@ -932,17 +932,21 @@ export function ExpenseForm({
                       control={form.control}
                       name="isReimbursement"
                       render={({ field }) => (
-                        <FormItem className="flex flex-row gap-2 items-center space-y-0 pt-2">
+                        <FormItem className="flex flex-row gap-2 items-start space-y-0 pt-2">
                           <FormControl>
                             <Checkbox
+                              className="mt-0.5"
                               checked={field.value}
                               onCheckedChange={field.onChange}
                             />
                           </FormControl>
-                          <div>
-                            <FormLabel>
+                          <div className="flex min-w-0 flex-col items-start gap-1">
+                            <FormLabel className="leading-5">
                               {t('isReimbursementField.label')}
                             </FormLabel>
+                            <FormDescription>
+                              {t('isReimbursementField.description')}
+                            </FormDescription>
                           </div>
                         </FormItem>
                       )}
