@@ -21,12 +21,22 @@ type Props = {
 export function GroupTabs({ groupId }: Props) {
   const t = useTranslations()
   const pathname = usePathname()
-  const currentTab =
-    pathname.replace(/\/groups\/[^\/]+\/([^/]+).*/, '$1') || 'expenses'
-  // Holds the tapped tab until its navigation settles, then falls back to the
-  // pathname by itself, however that navigation ended.
-  const [selectedTab, setSelectedTab] = useOptimistic(currentTab)
+  // Holds the path of the tapped tab until its navigation settles, then falls
+  // back to the pathname by itself, however that navigation ended.
+  const [selectedPath, setSelectedPath] = useOptimistic(pathname)
+  const selectedTab =
+    selectedPath.replace(/\/groups\/[^\/]+\/([^/]+).*/, '$1') || 'expenses'
   const router = useRouter()
+
+  const openTab = (tab: string) => {
+    const path = `/groups/${groupId}/${tab}`
+    // Already there, or on the way: one tap can get here more than once.
+    if (path === selectedPath) return
+    startTransition(() => {
+      setSelectedPath(path)
+      router.push(path)
+    })
+  }
 
   const tabs: {
     value: (typeof TAB_VALUES)[number]
@@ -44,22 +54,16 @@ export function GroupTabs({ groupId }: Props) {
   // that are still fresh.
   useEffect(() => {
     for (const tab of TAB_VALUES) {
-      if (tab !== currentTab) router.prefetch(`/groups/${groupId}/${tab}`)
+      const path = `/groups/${groupId}/${tab}`
+      if (path !== pathname) router.prefetch(path)
     }
-  }, [router, groupId, currentTab])
+  }, [router, groupId, pathname])
 
   return (
     <Tabs
       value={selectedTab}
       className="[&>*]:border flex-1 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      onValueChange={(value) => {
-        // Radix only calls this when the value differs from `selectedTab`, so
-        // tapping the pending tab again does not navigate twice.
-        startTransition(() => {
-          setSelectedTab(value)
-          router.push(`/groups/${groupId}/${value}`)
-        })
-      }}
+      onValueChange={openTab}
     >
       <TabsList className="flex h-11 w-full md:inline-flex md:h-10 md:w-auto">
         {tabs.map(({ value, label, Icon }) => (
@@ -68,6 +72,11 @@ export function GroupTabs({ groupId }: Props) {
             value={value}
             title={label}
             aria-label={label}
+            // Radix ignores the selected tab, but from a page below it, such as
+            // the expense form, tapping it should lead back to the tab itself.
+            onClick={() => {
+              if (value === selectedTab) openTab(value)
+            }}
             className="h-full flex-1 gap-2 px-0 md:h-auto md:flex-none md:px-3"
           >
             <Icon className="w-4 h-4" />

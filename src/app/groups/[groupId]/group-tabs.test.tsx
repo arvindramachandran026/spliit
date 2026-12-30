@@ -47,6 +47,19 @@ async function tap(name: string) {
   await act(async () => {
     tab(name).focus()
   })
+  await act(async () => {
+    fireEvent.click(tab(name))
+  })
+}
+
+/** Enter on a focused tab: the browser follows the keydown with a click. */
+async function pressEnter(name: string) {
+  await act(async () => {
+    fireEvent.keyDown(tab(name), { key: 'Enter' })
+  })
+  await act(async () => {
+    fireEvent.click(tab(name))
+  })
 }
 
 function expectSelected(name: string) {
@@ -123,6 +136,72 @@ describe('GroupTabs', () => {
 
     await act(async () => navigate('expenses'))
     expectSelected('Expenses.title')
+  })
+
+  it('stays put when the tab of the current page is activated', async () => {
+    await tap('Expenses.title')
+    await pressEnter('Expenses.title')
+
+    expect(push).not.toHaveBeenCalled()
+  })
+
+  it.each(['expenses/create', 'expenses/xyz/edit'])(
+    'goes back to the expenses from %s, once',
+    async (page) => {
+      await act(async () => navigate(page))
+      expectSelected('Expenses.title')
+
+      await tap('Expenses.title')
+      await tap('Expenses.title')
+      await pressEnter('Expenses.title')
+      expect(push.mock.calls).toEqual([['/groups/abc/expenses']])
+      expectSelected('Expenses.title')
+
+      await settle.expenses()
+      expect(screen.getByTestId('pathname')).toHaveTextContent(
+        /^\/groups\/abc\/expenses$/,
+      )
+      await tap('Expenses.title')
+      expect(push).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('goes back to the expenses from the form with the keyboard', async () => {
+    await act(async () => navigate('expenses/create'))
+
+    // Reaching the selected tab with the Tab key must not leave the form.
+    await act(async () => tab('Expenses.title').focus())
+    expect(push).not.toHaveBeenCalled()
+
+    await pressEnter('Expenses.title')
+    await pressEnter('Expenses.title')
+    expect(push.mock.calls).toEqual([['/groups/abc/expenses']])
+  })
+
+  it('navigates once per tap when changing one’s mind on the form', async () => {
+    await act(async () => navigate('expenses/create'))
+    await tap('Balances.title')
+    await tap('Expenses.title')
+
+    expect(push.mock.calls).toEqual([
+      ['/groups/abc/balances'],
+      ['/groups/abc/expenses'],
+    ])
+    await settle.expenses()
+    expectSelected('Expenses.title')
+  })
+
+  it('opens a tab once with the arrow keys and Enter', async () => {
+    await act(async () => tab('Expenses.title').focus())
+    await act(async () => {
+      fireEvent.keyDown(tab('Expenses.title'), { key: 'ArrowRight' })
+      // Radix moves the focus in a timeout.
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+    expectSelected('Balances.title')
+    await pressEnter('Balances.title')
+
+    expect(push.mock.calls).toEqual([['/groups/abc/balances']])
   })
 
   it('prefetches the other tabs', () => {
