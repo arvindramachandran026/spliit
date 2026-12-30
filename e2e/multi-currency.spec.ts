@@ -39,6 +39,34 @@ async function setOriginalAmount(page: Page, value: string) {
   await input.blur()
 }
 
+test('leaves no gap for the hidden conversion fields in a single column', async ({
+  page,
+}) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Currency gap ${uniqueSuffix()}`,
+    participants: PARTICIPANTS,
+  })
+  await openExpenseForm(page, groupId)
+
+  // Which of these two comes last, right above the amount, depends on the width.
+  const currency = fieldByLabel(page, 'Currency of expense')
+  const category = fieldByLabel(page, 'Category')
+  const amount = fieldByLabel(page, 'Amount')
+  // A phone, then the narrowest and widest tablets with a single column.
+  for (const width of [375, 640, 767]) {
+    await page.setViewportSize({ width, height: 1000 })
+    await expect
+      .poll(async () => {
+        const above = [
+          await currency.boundingBox(),
+          await category.boundingBox(),
+        ].map((box) => box!.y + box!.height)
+        return (await amount.boundingBox())!.y - Math.max(...above)
+      })
+      .toBeLessThan(40)
+  }
+})
+
 test('converts a foreign-currency expense into the group currency', async ({
   page,
 }) => {

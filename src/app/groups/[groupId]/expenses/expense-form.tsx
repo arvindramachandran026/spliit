@@ -767,7 +767,9 @@ export function ExpenseForm({
             <div
               className={cn(
                 convertFromGroupCurrency ? 'sm:order-5' : 'sm:order-4',
-                !conversionRequired && 'max-sm:hidden sm:invisible',
+                // Keeps its place only where there are two columns: in one, that
+                // would leave a gap.
+                !conversionRequired && 'max-md:hidden md:invisible',
                 'col-span-2 md:col-span-1 space-y-2',
               )}
             >
