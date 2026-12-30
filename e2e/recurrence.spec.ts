@@ -59,10 +59,7 @@ test('materialises past occurrences of a daily expense', async ({ page }) => {
     date: daysAgo(3),
   })
 
-  // Leave the backfill to a single request: one that finds another busy with it
-  // answers with the occurrences created so far.
   await expect(page.getByTestId('expense-month').first()).toBeVisible()
-  await page.goto(`/groups/${groupId}/expenses`)
   // The occurrences span two months at the start of a month.
   await openAllMonths(page)
 

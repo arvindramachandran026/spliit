@@ -1,6 +1,6 @@
 import { addExpense, createGroup, expenseCard, uniqueSuffix } from './app'
 import { expect, test } from './fixtures'
-import { fillStable } from './ui'
+import { fillStable, selectRadixOption } from './ui'
 
 type Page = import('@playwright/test').Page
 
@@ -150,4 +150,112 @@ test('an expense cannot be reached through another group', async ({ page }) => {
   expect(await exported()).toHaveLength(1)
   await remove(groupId)
   expect(await exported()).toHaveLength(0)
+})
+
+/** Calls the API as the form does, for what the form itself does not allow. */
+async function createExpense(page: Page, groupId: string, overrides: object) {
+  const group = await page.request.get('/api/trpc/groups.get', {
+    params: { input: JSON.stringify({ json: { groupId } }) },
+  })
+  const { participants } = (await group.json()).result.data.json.group
+  return page.request.post('/api/trpc/groups.expenses.create', {
+    data: {
+      json: {
+        groupId,
+        expenseFormValues: {
+          expenseDate: '2026-12-01T00:00:00.000Z',
+          title: 'Expense',
+          category: 0,
+          amount: 1000,
+          paidBy: participants[0].id,
+          paidFor: participants.map(({ id }: { id: string }) => ({
+            participant: id,
+            shares: 100,
+          })),
+          splitMode: 'EVENLY',
+          saveDefaultSplittingOptions: false,
+          isReimbursement: false,
+          documents: [],
+          recurrenceRule: 'NONE',
+          ...overrides,
+        },
+      },
+    },
+  })
+}
+
+test('too large an amount is explained by the form', async ({ page }) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Large ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  await page.goto(`/groups/${groupId}/expenses/create`)
+  await fillStable(page.locator('input[name="title"]'), 'House')
+  await selectRadixOption(page, page.getByTestId('paid-by'), 'Alice')
+  const amount = page.locator('input[name="amount"]')
+  const error = page.getByText('The amount must be lower than 10,000,000.')
+  for (const value of ['25000000', '-25000000']) {
+    await fillStable(amount, value)
+    await page.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(error).toBeVisible()
+    await fillStable(amount, '100')
+    await expect(error).toBeHidden()
+  }
+})
+
+test('an expense that is not saved leaves no trace', async ({ page }) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Refused ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  const refused = [
+    { amount: -3_000_000_000 },
+    { amount: 10.5 },
+    { title: 'a\0b' },
+    { paidFor: [{ participant: 'nobody', shares: 100 }] },
+  ]
+  for (const overrides of refused)
+    expect((await createExpense(page, groupId, overrides)).ok()).toBe(false)
+  expect((await createExpense(page, groupId, {})).ok()).toBe(true)
+
+  const response = await page.request.get(
+    `/groups/${groupId}/expenses/export/json`,
+  )
+  const { expenses, activities } = await response.json()
+  expect(expenses).toHaveLength(1)
+  expect(activities).toHaveLength(1)
+})
+
+test('everyone sees all occurrences of a recurring expense at once', async ({
+  page,
+}) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Together ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  const days = 60
+  await createExpense(page, groupId, {
+    title: 'Daily',
+    recurrenceRule: 'DAILY',
+    expenseDate: new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .slice(0, 10),
+  })
+
+  const counts = await Promise.all(
+    Array.from({ length: 15 }, async () => {
+      const response = await page.request.get(
+        '/api/trpc/groups.expenses.months',
+        { params: { input: JSON.stringify({ json: { groupId } }) } },
+      )
+      const { months } = (await response.json()).result.data.json
+      return months.reduce(
+        (sum: number, { count }: { count: number }) => sum + count,
+        0,
+      )
+    }),
+  )
+  // One more in the unlikely case that midnight has just passed.
+  expect([days + 1, days + 2]).toContain(counts[0])
+  expect(new Set(counts).size).toBe(1)
 })

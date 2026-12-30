@@ -68,12 +68,6 @@ export async function createExpense(
   }
   await checkCategory(expenseFormValues.category, groupId)
 
-  await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: expenseFormValues.title,
-  })
-
   const isCreateRecurrence =
     expenseFormValues.recurrenceRule !== RecurrenceRule.NONE
   const recurringExpenseLinkPayload = createPayloadForNewRecurringExpenseLink(
@@ -82,7 +76,12 @@ export async function createExpense(
     groupId,
   )
 
-  return prisma.expense.create({
+  const activity = logActivity(groupId, ActivityType.CREATE_EXPENSE, {
+    participantId,
+    expenseId,
+    data: expenseFormValues.title,
+  })
+  const creation = prisma.expense.create({
     data: {
       id: expenseId,
       groupId,
@@ -125,6 +124,9 @@ export async function createExpense(
       notes: expenseFormValues.notes,
     },
   })
+  // Together, so that an expense that fails to be saved is not in the activity.
+  const [, expense] = await prisma.$transaction([activity, creation])
+  return expense
 }
 
 export async function deleteExpense(
@@ -135,15 +137,18 @@ export async function deleteExpense(
   const existingExpense = await getExpense(groupId, expenseId)
   // Limited to the group, as is reading the expense. Nothing to do if there is
   // no such expense, which someone else may just have deleted.
-  const { count } = await prisma.expense.deleteMany({
-    where: { id: expenseId, groupId },
-  })
-  if (count === 0) return
+  await prisma.$transaction(async (transaction) => {
+    const { count } = await transaction.expense.deleteMany({
+      where: { id: expenseId, groupId },
+    })
+    if (count === 0) return
 
-  await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: existingExpense?.title,
+    await logActivity(
+      groupId,
+      ActivityType.DELETE_EXPENSE,
+      { participantId, expenseId, data: existingExpense?.title },
+      transaction,
+    )
   })
 }
 
@@ -247,12 +252,6 @@ export async function updateExpense(
   if (expenseFormValues.category !== existingExpense.categoryId)
     await checkCategory(expenseFormValues.category, existingExpense.groupId)
 
-  await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
-    participantId,
-    expenseId,
-    data: expenseFormValues.title,
-  })
-
   const isDeleteRecurrenceExpenseLink =
     existingExpense.recurrenceRule !== RecurrenceRule.NONE &&
     expenseFormValues.recurrenceRule === RecurrenceRule.NONE &&
@@ -292,7 +291,12 @@ export async function updateExpense(
     updatedAnchorDay,
   )
 
-  return prisma.expense.update({
+  const activity = logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
+    participantId,
+    expenseId,
+    data: expenseFormValues.title,
+  })
+  const update = prisma.expense.update({
     where: { id: expenseId },
     data: {
       expenseDate: expenseFormValues.expenseDate,
@@ -371,6 +375,8 @@ export async function updateExpense(
       notes: expenseFormValues.notes,
     },
   })
+  const [, expense] = await prisma.$transaction([activity, update])
+  return expense
 }
 
 /**
@@ -399,9 +405,14 @@ export async function updateGroup(
         (removedParticipantIds?.includes(id) ?? true),
     )
 
-  await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
-
   return prisma.$transaction(async (transaction) => {
+    await logActivity(
+      groupId,
+      ActivityType.UPDATE_GROUP,
+      { participantId },
+      transaction,
+    )
+
     if (idsToDelete.length > 0) {
       // Makes an expense being added for one of them wait, so that none can
       // appear between checking for expenses and deleting.
@@ -602,7 +613,7 @@ export async function getGroupExpenses(
     month?: string
   },
 ) {
-  await createRecurringExpenses()
+  await createRecurringExpenses(groupId)
 
   return prisma.expense.findMany({
     select: listedExpenseSelect,
@@ -691,7 +702,7 @@ export async function getClosestExpenses(groupId: string, amount: number) {
 export async function getGroupExpenseMonths(
   groupId: string,
 ): Promise<ExpenseMonth[]> {
-  await createRecurringExpenses()
+  await createRecurringExpenses(groupId)
 
   const subtotals = await prisma.expense.groupBy({
     by: ['expenseDate', 'isReimbursement'],
@@ -724,7 +735,7 @@ export async function getGroupExpenseCount(groupId: string) {
  * stats (#508).
  */
 export async function getActiveRecurringExpenses(groupId: string) {
-  await createRecurringExpenses()
+  await createRecurringExpenses(groupId)
 
   return prisma.expense.findMany({
     select: {
@@ -789,12 +800,14 @@ export async function getActivities(
   }))
 }
 
-export async function logActivity(
+/** Not `async`, so that it can be part of a batch of queries. */
+export function logActivity(
   groupId: string,
   activityType: ActivityType,
   extra?: { participantId?: string; expenseId?: string; data?: string },
+  client: Pick<Prisma.TransactionClient, 'activity'> = prisma,
 ) {
-  return prisma.activity.create({
+  return client.activity.create({
     data: {
       id: randomId(),
       groupId,
@@ -804,155 +817,129 @@ export async function logActivity(
   })
 }
 
-async function createRecurringExpenses() {
-  const localDate = new Date() // Current local date
-  const utcDateFromLocal = new Date(
-    Date.UTC(
-      localDate.getUTCFullYear(),
-      localDate.getUTCMonth(),
-      localDate.getUTCDate(),
-      // More precision beyond date is required to ensure that recurring Expenses are created within <most precises unit> of when expected
-      localDate.getUTCHours(),
-      localDate.getUTCMinutes(),
-    ),
-  )
+/** Creates the occurrences of the recurring expenses of a group now due. */
+async function createRecurringExpenses(groupId: string) {
+  const now = new Date()
+  // Expenses are due to the minute.
+  now.setUTCSeconds(0, 0)
 
-  const recurringExpenseLinksWithExpensesToCreate =
-    await prisma.recurringExpenseLink.findMany({
-      where: {
-        nextExpenseCreatedAt: null,
-        nextExpenseDate: {
-          lte: utcDateFromLocal,
-        },
-      },
-      include: {
-        currentFrameExpense: {
-          include: {
-            paidBy: true,
-            paidFor: true,
-            category: true,
-            documents: true,
-          },
-        },
-      },
-    })
+  const dueLinks = await prisma.recurringExpenseLink.findMany({
+    select: { id: true, currentFrameExpenseId: true },
+    where: {
+      groupId,
+      nextExpenseCreatedAt: null,
+      nextExpenseDate: { lte: now },
+    },
+  })
 
-  for (const recurringExpenseLink of recurringExpenseLinksWithExpensesToCreate) {
-    let newExpenseDate = recurringExpenseLink.nextExpenseDate
-
-    let currentExpenseRecord = recurringExpenseLink.currentFrameExpense
-    let currentReccuringExpenseLinkId = recurringExpenseLink.id
-    const anchorDay =
-      recurringExpenseLink.anchorDay ??
-      (usesAnchorDay(currentExpenseRecord.recurrenceRule)
-        ? currentExpenseRecord.expenseDate.getUTCDate()
-        : null)
-
-    while (newExpenseDate < utcDateFromLocal) {
-      const recurrenceRule = currentExpenseRecord.recurrenceRule
-
-      if (recurrenceRule === null || recurrenceRule === RecurrenceRule.NONE)
-        break
-
-      const newExpenseId = randomId()
-      const newRecurringExpenseLinkId = randomId()
-
-      const newRecurringExpenseNextExpenseDate = nextRecurringDate(
-        recurrenceRule,
-        newExpenseDate,
-        anchorDay,
+  for (const { id, currentFrameExpenseId } of dueLinks) {
+    try {
+      await prisma.$transaction(
+        (transaction) => createOccurrences(transaction, id, now),
+        // Requests for the same group wait for the one creating them.
+        { maxWait: 10_000, timeout: 30_000 },
       )
-
-      const {
-        category,
-        paidBy,
-        paidFor,
-        documents,
-        ...destructeredCurrentExpenseRecord
-      } = currentExpenseRecord
-
-      // Use a transacton to ensure that the only one expense is created for the RecurringExpenseLink
-      // just in case two clients are processing the same RecurringExpenseLink at the same time
-      const newExpense = await prisma
-        .$transaction(async (transaction) => {
-          const newExpense = await transaction.expense.create({
-            data: {
-              ...destructeredCurrentExpenseRecord,
-              categoryId: currentExpenseRecord.categoryId,
-              paidById: currentExpenseRecord.paidById,
-              paidFor: {
-                createMany: {
-                  data: currentExpenseRecord.paidFor.map((paidFor) => ({
-                    participantId: paidFor.participantId,
-                    shares: paidFor.shares,
-                  })),
-                },
-              },
-              documents: {
-                createMany: {
-                  data: currentExpenseRecord.documents.map(
-                    (documentRecord) => ({
-                      id: randomId(),
-                      url: documentRecord.url,
-                      width: documentRecord.width,
-                      height: documentRecord.height,
-                    }),
-                  ),
-                },
-              },
-              id: newExpenseId,
-              expenseDate: newExpenseDate,
-              recurringExpenseLink: {
-                create: {
-                  groupId: currentExpenseRecord.groupId,
-                  id: newRecurringExpenseLinkId,
-                  nextExpenseDate: newRecurringExpenseNextExpenseDate,
-                  anchorDay,
-                },
-              },
-            },
-            // Ensure that the same information is available on the returned record that was created
-            include: {
-              paidFor: true,
-              documents: true,
-              category: true,
-              paidBy: true,
-            },
-          })
-
-          // Mark the RecurringExpenseLink as being "completed" since the new Expense was created
-          // if an expense hasn't been created for this RecurringExpenseLink yet
-          await transaction.recurringExpenseLink.update({
-            where: {
-              id: currentReccuringExpenseLinkId,
-              nextExpenseCreatedAt: null,
-            },
-            data: {
-              nextExpenseCreatedAt: newExpense.createdAt,
-              anchorDay,
-            },
-          })
-
-          return newExpense
-        })
-        .catch(() => {
-          console.error(
-            'Failed to created recurringExpense for expenseId: %s',
-            currentExpenseRecord.id,
-          )
-          return null
-        })
-
-      // If the new expense failed to be created, break out of the while-loop
-      if (newExpense === null) break
-
-      // Set the values for the next iteration of the for-loop in case multiple recurring Expenses need to be created
-      currentExpenseRecord = newExpense
-      currentReccuringExpenseLinkId = newRecurringExpenseLinkId
-      newExpenseDate = newRecurringExpenseNextExpenseDate
+    } catch (error) {
+      console.error(
+        'Failed to create the occurrences of recurring expense %s',
+        currentFrameExpenseId,
+        error,
+      )
     }
   }
 }
+
+/**
+ * Creates every occurrence of a series that is due, all at once: requests made
+ * meanwhile wait, and then see all of them rather than those created so far.
+ */
+async function createOccurrences(
+  transaction: Prisma.TransactionClient,
+  linkId: string,
+  now: Date,
+) {
+  // Whoever gets the lock first creates the occurrences. The others then no
+  // longer find the link here, as it is marked as done.
+  const locked = await transaction.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "RecurringExpenseLink"
+    WHERE "id" = ${linkId} AND "nextExpenseCreatedAt" IS NULL
+    FOR UPDATE`
+  if (locked.length === 0) return
+
+  const link = await transaction.recurringExpenseLink.findUniqueOrThrow({
+    where: { id: linkId },
+    include: {
+      currentFrameExpense: { include: { paidFor: true, documents: true } },
+    },
+  })
+  const { paidFor, documents, ...expense } = link.currentFrameExpense
+  const { recurrenceRule } = expense
+  if (recurrenceRule === null || recurrenceRule === RecurrenceRule.NONE) return
+
+  const anchorDay =
+    link.anchorDay ??
+    (usesAnchorDay(recurrenceRule) ? expense.expenseDate.getUTCDate() : null)
+
+  const occurrences: { id: string; expenseDate: Date; nextDate: Date }[] = []
+  let expenseDate = link.nextExpenseDate
+  while (expenseDate < now) {
+    const nextDate = nextRecurringDate(recurrenceRule, expenseDate, anchorDay)
+    occurrences.push({ id: randomId(), expenseDate, nextDate })
+    expenseDate = nextDate
+  }
+  if (occurrences.length === 0) return
+
+  // A daily expense dated years ago has thousands of occurrences.
+  for (let i = 0; i < occurrences.length; i += OCCURRENCES_PER_INSERT) {
+    const batch = occurrences.slice(i, i + OCCURRENCES_PER_INSERT)
+    await transaction.expense.createMany({
+      data: batch.map(({ id, expenseDate }) => ({
+        ...expense,
+        id,
+        expenseDate,
+      })),
+    })
+    await transaction.expensePaidFor.createMany({
+      data: batch.flatMap(({ id }) =>
+        paidFor.map(({ participantId, shares }) => ({
+          expenseId: id,
+          participantId,
+          shares,
+        })),
+      ),
+    })
+    await transaction.expenseDocument.createMany({
+      data: batch.flatMap(({ id }) =>
+        documents.map(({ url, width, height }) => ({
+          id: randomId(),
+          expenseId: id,
+          url,
+          width,
+          height,
+        })),
+      ),
+    })
+    await transaction.recurringExpenseLink.createMany({
+      data: batch.map(({ id, nextDate }, index) => ({
+        id: randomId(),
+        groupId: expense.groupId,
+        currentFrameExpenseId: id,
+        nextExpenseDate: nextDate,
+        // Only the last occurrence is still to be followed by another.
+        nextExpenseCreatedAt:
+          i + index < occurrences.length - 1 ? expense.createdAt : null,
+        anchorDay,
+      })),
+    })
+  }
+
+  await transaction.recurringExpenseLink.update({
+    where: { id: linkId },
+    data: { nextExpenseCreatedAt: expense.createdAt, anchorDay },
+  })
+}
+
+const OCCURRENCES_PER_INSERT = 200
 
 function createPayloadForNewRecurringExpenseLink(
   recurrenceRule: RecurrenceRule,

@@ -36,6 +36,52 @@ jest.mock('./random', () => ({
   randomId: () => `random-id-${++mockIdCount}`,
 }))
 
+/** Runs the transactions, whose queries are those of `client`. */
+function runTransactions(client: unknown = prisma) {
+  jest
+    .mocked(prisma.$transaction)
+    .mockImplementation((async (
+      queries: unknown[] | ((client: unknown) => unknown),
+    ) =>
+      Array.isArray(queries) ? Promise.all(queries) : queries(client)) as never)
+}
+
+/** Makes the series of an expense due, and records what is created for it. */
+function setUpSeries(
+  link: { nextExpenseDate: Date; anchorDay: number | null },
+  currentFrameExpense: object,
+) {
+  const transaction = {
+    $queryRaw: jest.fn(async () => [{ id: 'link-1' }]),
+    expense: { createMany: jest.fn() },
+    expensePaidFor: { createMany: jest.fn() },
+    expenseDocument: { createMany: jest.fn() },
+    recurringExpenseLink: {
+      createMany: jest.fn(),
+      findUniqueOrThrow: jest.fn(async () => ({
+        id: 'link-1',
+        groupId: 'group-1',
+        currentFrameExpenseId: 'expense-1',
+        nextExpenseCreatedAt: null,
+        ...link,
+        currentFrameExpense,
+      })),
+      update: jest.fn(),
+    },
+  }
+  jest
+    .mocked(prisma.recurringExpenseLink.findMany)
+    .mockResolvedValue([
+      { id: 'link-1', currentFrameExpenseId: 'expense-1' },
+    ] as never)
+  runTransactions(transaction)
+  jest.mocked(prisma.expense.findMany).mockResolvedValue([])
+  return transaction
+}
+
+const createdRows = (createMany: jest.Mock) =>
+  createMany.mock.calls.flatMap(([{ data }]) => data)
+
 describe('getGroupExpenses', () => {
   it('copies the documents of a recurring expense to the next occurrence instead of moving them', async () => {
     const document = {
@@ -54,60 +100,40 @@ describe('getGroupExpenses', () => {
       paidById: 'participant-1',
       recurrenceRule: 'DAILY',
       createdAt: new Date(),
-      category: null,
-      paidBy: { id: 'participant-1' },
       paidFor: [
         { expenseId: 'expense-1', participantId: 'participant-1', shares: 1 },
       ],
       documents: [document],
     }
 
-    const createExpense = jest.fn(async ({ data }) => ({
-      ...currentFrameExpense,
-      id: data.id,
-      createdAt: new Date(),
-    }))
-    const transaction = {
-      expense: { create: createExpense },
-      recurringExpenseLink: { update: jest.fn() },
-    }
-
-    jest.mocked(prisma.recurringExpenseLink.findMany).mockResolvedValue([
+    const transaction = setUpSeries(
+      // An hour ago, so exactly one daily occurrence is due.
       {
-        id: 'link-1',
-        groupId: 'group-1',
-        currentFrameExpenseId: 'expense-1',
-        // An hour ago, so exactly one daily occurrence is due.
         nextExpenseDate: new Date(Date.now() - 60 * 60 * 1000),
-        nextExpenseCreatedAt: null,
-        currentFrameExpense,
+        anchorDay: null,
       },
-    ] as never)
-    jest
-      .mocked(prisma.$transaction)
-      .mockImplementation((async (callback: (tx: unknown) => unknown) =>
-        callback(transaction)) as never)
-    jest.mocked(prisma.expense.findMany).mockResolvedValue([])
+      currentFrameExpense,
+    )
 
     await getGroupExpenses('group-1')
 
-    expect(createExpense).toHaveBeenCalledTimes(1)
-    const { documents } = createExpense.mock.calls[0][0].data
-    expect(documents).toEqual({
-      createMany: {
-        data: [
-          {
-            id: expect.any(String),
-            url: document.url,
-            width: document.width,
-            height: document.height,
-          },
-        ],
+    const [expense, ...others] = createdRows(transaction.expense.createMany)
+    expect(others).toEqual([])
+    expect(expense.id).not.toBe('expense-1')
+    const documents = createdRows(transaction.expenseDocument.createMany)
+    expect(documents).toEqual([
+      {
+        id: expect.any(String),
+        expenseId: expense.id,
+        url: document.url,
+        width: document.width,
+        height: document.height,
       },
-    })
-    // Reusing the id would point the existing document at the new expense
-    // and take it away from the expense it was uploaded for.
-    expect(documents.createMany.data[0].id).not.toBe(document.id)
+    ])
+    expect(documents[0].id).not.toBe(document.id)
+    expect(createdRows(transaction.expensePaidFor.createMany)).toEqual([
+      { expenseId: expense.id, participantId: 'participant-1', shares: 1 },
+    ])
   })
 })
 
@@ -427,39 +453,10 @@ describe('createRecurringExpenses', () => {
       recurrenceRule,
       expenseDate,
       createdAt: new Date(),
-      category: null,
-      paidBy: { id: 'participant-1' },
       paidFor: [],
       documents: [],
     }
-    const createExpense = jest.fn(async ({ data }) => ({
-      ...currentFrameExpense,
-      id: data.id,
-      expenseDate: data.expenseDate,
-      createdAt: new Date(),
-    }))
-    const updateLink = jest.fn()
-    const transaction = {
-      expense: { create: createExpense },
-      recurringExpenseLink: { update: updateLink },
-    }
-    jest.mocked(prisma.recurringExpenseLink.findMany).mockResolvedValue([
-      {
-        id: 'link-1',
-        groupId: 'group-1',
-        currentFrameExpenseId: 'expense-1',
-        nextExpenseDate,
-        nextExpenseCreatedAt: null,
-        anchorDay,
-        currentFrameExpense,
-      },
-    ] as never)
-    jest
-      .mocked(prisma.$transaction)
-      .mockImplementation((async (callback: (tx: unknown) => unknown) =>
-        callback(transaction)) as never)
-    jest.mocked(prisma.expense.findMany).mockResolvedValue([])
-    return { createExpense, updateLink }
+    return setUpSeries({ nextExpenseDate, anchorDay }, currentFrameExpense)
   }
 
   beforeEach(() => jest.clearAllMocks())
@@ -467,7 +464,7 @@ describe('createRecurringExpenses', () => {
   it.each([null, 'NONE'])(
     'creates nothing and returns when the rule is %p',
     async (recurrenceRule) => {
-      const { createExpense } = setUp({
+      const { expense } = setUp({
         recurrenceRule,
         expenseDate: new Date(Date.UTC(2025, 0, 31)),
         nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
@@ -476,12 +473,12 @@ describe('createRecurringExpenses', () => {
 
       await getGroupExpenses('group-1')
 
-      expect(createExpense).not.toHaveBeenCalled()
+      expect(expense.createMany).not.toHaveBeenCalled()
     },
   )
 
   it('keeps the stored anchor day across a short month', async () => {
-    const { createExpense } = setUp({
+    const { expense, recurringExpenseLink } = setUp({
       recurrenceRule: 'MONTHLY',
       expenseDate: new Date(Date.UTC(2025, 0, 31)),
       nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
@@ -490,14 +487,15 @@ describe('createRecurringExpenses', () => {
 
     await getGroupExpenses('group-1')
 
-    const created = createExpense.mock.calls.map(([{ data }]) => data)
+    const created = createdRows(expense.createMany)
+    const links = createdRows(recurringExpenseLink.createMany)
     expect(day(created[0].expenseDate)).toBe('2025-02-28')
     expect(day(created[1].expenseDate)).toBe('2025-03-31')
-    expect(created[0].recurringExpenseLink.create.anchorDay).toBe(31)
+    expect(links[0].anchorDay).toBe(31)
   })
 
   it('derives the anchor day of a link created before the column existed', async () => {
-    const { createExpense, updateLink } = setUp({
+    const { expense, recurringExpenseLink } = setUp({
       recurrenceRule: 'MONTHLY',
       expenseDate: new Date(Date.UTC(2025, 0, 31)),
       nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
@@ -506,14 +504,15 @@ describe('createRecurringExpenses', () => {
 
     await getGroupExpenses('group-1')
 
-    const created = createExpense.mock.calls.map(([{ data }]) => data)
+    const created = createdRows(expense.createMany)
+    const links = createdRows(recurringExpenseLink.createMany)
     expect(day(created[1].expenseDate)).toBe('2025-03-31')
-    expect(created[0].recurringExpenseLink.create.anchorDay).toBe(31)
-    expect(updateLink.mock.calls[0][0].data.anchorDay).toBe(31)
+    expect(links[0].anchorDay).toBe(31)
+    expect(recurringExpenseLink.update.mock.calls[0][0].data.anchorDay).toBe(31)
   })
 
   it('repeats a yearly expense on 29 February in common years', async () => {
-    const { createExpense } = setUp({
+    const { expense, recurringExpenseLink } = setUp({
       recurrenceRule: 'YEARLY',
       expenseDate: new Date(Date.UTC(2024, 1, 29)),
       nextExpenseDate: new Date(Date.UTC(2025, 1, 28)),
@@ -522,10 +521,58 @@ describe('createRecurringExpenses', () => {
 
     await getGroupExpenses('group-1')
 
-    const created = createExpense.mock.calls.map(([{ data }]) => data)
+    const created = createdRows(expense.createMany)
+    const links = createdRows(recurringExpenseLink.createMany)
     expect(day(created[0].expenseDate)).toBe('2025-02-28')
     expect(day(created[1].expenseDate)).toBe('2026-02-28')
-    expect(created[0].recurringExpenseLink.create.anchorDay).toBe(29)
+    expect(links[0].anchorDay).toBe(29)
+  })
+
+  it('leaves only the last occurrence open, and closes the first', async () => {
+    const { expense, recurringExpenseLink } = setUp({
+      recurrenceRule: 'DAILY',
+      expenseDate: new Date(Date.now() - (500 * 24 + 1) * 60 * 60 * 1000),
+      // The last one was due an hour ago.
+      nextExpenseDate: new Date(Date.now() - (499 * 24 + 1) * 60 * 60 * 1000),
+      anchorDay: null,
+    })
+
+    await getGroupExpenses('group-1')
+
+    const created = createdRows(expense.createMany)
+    const links = createdRows(recurringExpenseLink.createMany)
+    expect(created).toHaveLength(500)
+    expect(links.map((link) => link.currentFrameExpenseId)).toEqual(
+      created.map(({ id }) => id),
+    )
+    const open = links.filter((link) => link.nextExpenseCreatedAt === null)
+    expect(open).toEqual([links[499]])
+    expect(open[0].nextExpenseDate.getTime()).toBeGreaterThan(Date.now())
+    expect(recurringExpenseLink.update).toHaveBeenCalledTimes(1)
+  })
+
+  it('creates nothing when another request just did', async () => {
+    const transaction = setUp({
+      recurrenceRule: 'DAILY',
+      expenseDate: new Date(Date.UTC(2025, 0, 1)),
+      nextExpenseDate: new Date(Date.UTC(2025, 0, 2)),
+      anchorDay: null,
+    })
+    transaction.$queryRaw.mockResolvedValue([])
+
+    await getGroupExpenses('group-1')
+
+    expect(transaction.expense.createMany).not.toHaveBeenCalled()
+    expect(transaction.recurringExpenseLink.update).not.toHaveBeenCalled()
+  })
+
+  it('only looks at the given group', async () => {
+    jest.mocked(prisma.recurringExpenseLink.findMany).mockResolvedValue([])
+    await getGroupExpenses('group-1')
+    expect(
+      jest.mocked(prisma.recurringExpenseLink.findMany).mock.lastCall![0]!
+        .where,
+    ).toMatchObject({ groupId: 'group-1' })
   })
 })
 
@@ -571,6 +618,7 @@ describe('updateExpense', () => {
     jest
       .mocked(prisma.expense.findUnique)
       .mockResolvedValue(existingExpense as never)
+    runTransactions()
     await updateExpense('group-1', 'expense-1', values)
     return jest.mocked(prisma.expense.update).mock.calls[0][0].data
       .recurringExpenseLink
@@ -729,6 +777,8 @@ describe('categories', () => {
   })
 
   describe('of an expense', () => {
+    beforeEach(() => runTransactions())
+
     const values = (category: number) =>
       ({
         expenseDate: new Date('2026-12-01'),
@@ -814,6 +864,7 @@ describe('categories', () => {
 describe('an expense of another group', () => {
   beforeEach(() => {
     jest.clearAllMocks()
+    runTransactions()
     jest.mocked(prisma.expense.findUnique).mockResolvedValue(null)
   })
 

@@ -51,7 +51,7 @@ export type Budget = {
 }
 
 /**
- * Every `getGroupExpenses` call pays for an unscoped `createRecurringExpenses()`
+ * Every `getGroupExpenses` call pays for a `createRecurringExpenses()`
  * pass before its own query -- see src/lib/api.ts. Two operations, not one.
  * `getGroupExpenseMonths` does the same.
  */
