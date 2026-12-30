@@ -1,4 +1,6 @@
 import { RecurrenceRule, SplitMode } from '@/generated/prisma/browser'
+import { Currency, getCurrency } from '@/lib/currency'
+import { amountAsMinorUnits } from '@/lib/utils'
 import Decimal from 'decimal.js'
 import * as z from 'zod'
 
@@ -55,6 +57,11 @@ const inputCoercedToNumber = z.union([
 const FIRST_EXPENSE_YEAR = 2000
 const LAST_EXPENSE_YEAR = 2099
 
+/** In minor units such as cents. The database cannot store much more. */
+const MAX_AMOUNT = 10_000_000_00
+/** The largest integer the database can store. */
+const MAX_SHARES = 2_147_483_647
+
 export const expenseFormSchema = z
   .object({
     expenseDate: z.coerce.date().refine((date) => {
@@ -89,13 +96,16 @@ export const expenseFormSchema = z
         },
       )
       .refine((amount) => amount != 0, 'amountNotZero')
-      .refine((amount) => amount <= 10_000_000_00, 'amountTenMillion'),
+      .refine((amount) => Math.abs(amount) <= MAX_AMOUNT, 'amountTenMillion'),
     originalAmount: z
       .union([
         z.literal('').transform(() => undefined),
         inputCoercedToNumber
           .refine((amount) => amount != 0, 'amountNotZero')
-          .refine((amount) => amount <= 10_000_000_00, 'amountTenMillion'),
+          .refine(
+            (amount) => Math.abs(amount) <= MAX_AMOUNT,
+            'amountTenMillion',
+          ),
       ])
       .optional(),
     originalCurrency: z.union([z.string().length(3).nullish(), z.literal('')]),
@@ -228,6 +238,72 @@ export const expenseFormSchema = z
       }),
     }
   })
+
+/**
+ * For the values as typed in the form, where amounts are in major units: checks
+ * that they can still be saved once converted to minor units.
+ */
+export const getTypedExpenseSchema = (groupCurrency: Currency) =>
+  expenseFormSchema.superRefine((expense, ctx) => {
+    const checkAmount = (
+      path: string,
+      amount: number | undefined,
+      currency: Currency,
+    ) => {
+      if (Math.abs(amountAsMinorUnits(amount ?? 0, currency)) > MAX_AMOUNT)
+        ctx.addIssue({
+          code: 'custom',
+          message: 'amountTenMillion',
+          path: [path],
+        })
+    }
+    checkAmount('amount', expense.amount, groupCurrency)
+    if (expense.originalCurrency)
+      checkAmount(
+        'originalAmount',
+        expense.originalAmount,
+        getCurrency(expense.originalCurrency),
+      )
+    if (expense.splitMode !== 'BY_AMOUNT') checkShares(expense, ctx)
+  })
+
+/** For the values to save, where amounts are in minor units. */
+export const savedExpenseSchema = expenseFormSchema.superRefine(
+  (expense, ctx) => {
+    for (const path of ['amount', 'originalAmount'] as const)
+      if (!Number.isInteger(expense[path] ?? 0))
+        ctx.addIssue({ code: 'custom', message: 'invalidNumber', path: [path] })
+    for (const path of ['title', 'notes'] as const)
+      // The database cannot store this character.
+      if (expense[path]?.includes('\0'))
+        ctx.addIssue({ code: 'custom', message: 'invalidText', path: [path] })
+    if (
+      new Set(expense.paidFor.map(({ participant }) => participant)).size <
+      expense.paidFor.length
+    )
+      ctx.addIssue({
+        code: 'custom',
+        message: 'duplicateParticipant',
+        path: ['paidFor'],
+      })
+    checkShares(expense, ctx)
+  },
+)
+
+function checkShares(
+  { paidFor }: Pick<ExpenseFormValues, 'paidFor'>,
+  ctx: z.RefinementCtx,
+) {
+  paidFor.forEach(({ shares }, index) => {
+    if (!Number.isInteger(shares) || shares < 1 || shares > MAX_SHARES)
+      ctx.addIssue({
+        code: 'custom',
+        // A share such as 0.001 is rounded to zero.
+        message: shares === 0 ? 'noZeroShares' : 'invalidNumber',
+        path: ['paidFor', index, 'shares'],
+      })
+  })
+}
 
 export type ExpenseFormValues = z.output<typeof expenseFormSchema>
 // Raw form input type (before zod transforms/coercions). react-hook-form

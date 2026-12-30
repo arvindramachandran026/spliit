@@ -1,5 +1,5 @@
 import { createExpense } from '@/lib/api'
-import { expenseFormSchema } from '@/lib/schemas'
+import { savedExpenseSchema } from '@/lib/schemas'
 import { baseProcedure } from '@/trpc/init'
 import { z } from 'zod'
 
@@ -7,7 +7,7 @@ export const createGroupExpenseProcedure = baseProcedure
   .input(
     z.object({
       groupId: z.string().min(1),
-      expenseFormValues: expenseFormSchema,
+      expenseFormValues: savedExpenseSchema,
       participantId: z.string().optional(),
       // Minted by the form with `randomId()` (a 21-character nanoid) so the
       // split it previews is the one the saved expense gets. Optional so

@@ -49,8 +49,8 @@ import { randomId } from '@/lib/random'
 import {
   EXPENSE_NOTES_MAX,
   ExpenseFormInput,
-  expenseFormSchema,
   ExpenseFormValues,
+  getTypedExpenseSchema,
   SplittingOptions,
 } from '@/lib/schemas'
 import { distributeAmount } from '@/lib/shares'
@@ -216,7 +216,7 @@ export function ExpenseForm({
   const defaultSplittingOptions = getDefaultSplittingOptions(group)
   const groupCurrency = getCurrencyFromGroup(group)
   const form = useForm<ExpenseFormInput, any, ExpenseFormValues>({
-    resolver: zodResolver(expenseFormSchema),
+    resolver: zodResolver(getTypedExpenseSchema(groupCurrency)),
     defaultValues: expense
       ? {
           title: expense.title,
