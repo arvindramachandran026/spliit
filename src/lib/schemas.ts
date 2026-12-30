@@ -50,9 +50,17 @@ const inputCoercedToNumber = z.union([
   }),
 ])
 
+// Years outside this range are typos, such as 20260 or 0026. The database would
+// take them, but the former cannot be read back as a date.
+const FIRST_EXPENSE_YEAR = 2000
+const LAST_EXPENSE_YEAR = 2099
+
 export const expenseFormSchema = z
   .object({
-    expenseDate: z.coerce.date(),
+    expenseDate: z.coerce.date().refine((date) => {
+      const year = date.getUTCFullYear()
+      return year >= FIRST_EXPENSE_YEAR && year <= LAST_EXPENSE_YEAR
+    }, 'dateYear'),
     title: z
       .string({
         error: (issue) =>
