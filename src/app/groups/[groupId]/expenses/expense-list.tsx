@@ -8,6 +8,7 @@ import { useToggledMonths } from '@/app/groups/[groupId]/expenses/open-months'
 import { Button } from '@/components/ui/button'
 import { SearchBar } from '@/components/ui/search-bar'
 import { Skeleton } from '@/components/ui/skeleton'
+import { parseAmountSearch } from '@/lib/amount-search'
 import {
   ExpenseMonth,
   formatDayOfMonth,
@@ -245,7 +246,10 @@ function MonthExpenses({
   )
 }
 
-/** Matching expenses, whatever their month: nothing to open, and no totals. */
+/**
+ * Matching expenses, whatever their month: nothing to open, and no totals. The
+ * expenses with the closest amounts come first when searching for an amount.
+ */
 function SearchResults({
   groupId,
   searchText,
@@ -253,7 +257,17 @@ function SearchResults({
   groupId: string
   searchText: string
 }) {
+  const { group } = useCurrentGroup()
+  const t = useTranslations('Expenses')
   const locale = useLocale()
+  const currency = group && getCurrencyFromGroup(group)
+  const amount = currency
+    ? parseAmountSearch(searchText, currency, locale)
+    : null
+  const closest = trpc.groups.expenses.closest.useQuery(
+    { groupId, amount: amount ?? 0 },
+    { enabled: amount !== null },
+  )
   const { expenses, loadMore } = usePagedExpenses({
     groupId,
     filter: searchText,
@@ -263,22 +277,91 @@ function SearchResults({
     [expenses],
   )
 
-  if (!expenses) return <ExpensesLoading />
-  if (expenses.length === 0) return <NoExpenses groupId={groupId} />
+  // Both at once, so that neither moves the other when it arrives.
+  if (!currency || !expenses || closest.isLoading) return <ExpensesLoading />
 
-  return (
-    <div>
+  const closestExpenses = (amount !== null && closest.data?.expenses) || []
+  if (expenses.length === 0 && closestExpenses.length === 0) {
+    // Not that nothing matches, when the closest expenses failed to load.
+    return closest.isLoadingError ? (
+      <ExpensesLoading />
+    ) : (
+      <NoMatches groupId={groupId} searchText={searchText} />
+    )
+  }
+
+  const results = (
+    <>
       {months.map(({ month, expenses }) => (
         <MonthSection key={month} month={month}>
-          <MonthHeading open>
+          <MonthHeading open nested={amount !== null}>
             <div className="px-4 sm:px-6 py-2.5">
               {formatMonth(month, locale)}
             </div>
           </MonthHeading>
-          <ExpenseDays groupId={groupId} expenses={expenses} />
+          <ExpenseDays
+            groupId={groupId}
+            expenses={expenses}
+            nested={amount !== null}
+          />
         </MonthSection>
       ))}
       {loadMore}
+    </>
+  )
+  if (amount === null) return <div>{results}</div>
+
+  return (
+    <div>
+      {closestExpenses.length > 0 && (
+        <section data-testid="closest-expenses">
+          <SearchHeading aside={t('nearestFirst')}>
+            {t('closestTo', {
+              amount: formatCurrency(currency, amount, locale),
+            })}
+          </SearchHeading>
+          {closestExpenses.map((expense) => (
+            <ExpenseCard
+              key={expense.id}
+              expense={expense}
+              currency={currency}
+              groupId={groupId}
+              participantCount={group.participants.length}
+              showDate
+              comparedAmount={amount}
+            />
+          ))}
+        </section>
+      )}
+      {expenses.length > 0 && (
+        <section data-testid="text-matches">
+          <SearchHeading>
+            {t('nameOrNotesContain', { search: searchText.trim() })}
+          </SearchHeading>
+          {results}
+        </section>
+      )}
+    </div>
+  )
+}
+
+/** Heads a kind of results, when a search has several. */
+function SearchHeading({
+  aside,
+  children,
+}: {
+  aside?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-2 border-y bg-background px-4 sm:px-6 py-2.5">
+      <h4 className="min-w-0 break-words text-sm font-bold">
+        {/* In its own direction, as it can be untranslated. */}
+        <bdi>{children}</bdi>
+      </h4>
+      {aside && (
+        <span className="shrink-0 text-xs text-muted-foreground">{aside}</span>
+      )}
     </div>
   )
 }
@@ -348,30 +431,39 @@ function MonthSection({
 
 function MonthHeading({
   open,
+  nested = false,
   children,
 }: {
   open: boolean
+  /** Whether the month is under another heading. */
+  nested?: boolean
   children: ReactNode
 }) {
+  const Heading = nested ? 'h5' : 'h4'
+
   return (
-    <h4
+    <Heading
       className={cn(
         'sticky top-16 z-10 border-y text-sm font-bold',
         open ? 'bg-primary text-primary-foreground' : 'bg-background',
       )}
     >
       {children}
-    </h4>
+    </Heading>
   )
 }
 
 function ExpenseDays({
   groupId,
   expenses,
+  nested = false,
 }: {
   groupId: string
   expenses: Expense[]
+  /** Whether the month is under another heading. */
+  nested?: boolean
 }) {
+  const Heading = nested ? 'h6' : 'h5'
   const { group } = useCurrentGroup()
   const t = useTranslations('Expenses')
   const tDays = useTranslations('Activity.Groups')
@@ -388,11 +480,11 @@ function ExpenseDays({
     const formattedDate = formatDayOfMonth(date, locale)
     return (
       <div key={day} data-testid="expense-day">
-        <h5 className="px-4 sm:px-10 pt-3 text-xs font-bold">
+        <Heading className="px-4 sm:px-10 pt-3 text-xs font-bold">
           {relativeDay
             ? t('relativeDay', { day: tDays(relativeDay), date: formattedDate })
             : formattedDate}
-        </h5>
+        </Heading>
         {expenses.map((expense) => (
           <ExpenseCard
             key={expense.id}
@@ -405,6 +497,29 @@ function ExpenseDays({
       </div>
     )
   })
+}
+
+function NoMatches({
+  groupId,
+  searchText,
+}: {
+  groupId: string
+  searchText: string
+}) {
+  const t = useTranslations('Expenses')
+  // Only reads what the list has loaded before the search.
+  const { data } = trpc.groups.expenses.months.useQuery(
+    { groupId },
+    { enabled: false },
+  )
+
+  if (data?.months.length === 0) return <NoExpenses groupId={groupId} />
+
+  return (
+    <p className="px-6 text-sm py-6 break-words">
+      <bdi>{t('noMatches', { search: searchText.trim() })}</bdi>
+    </p>
+  )
 }
 
 function NoExpenses({ groupId }: { groupId: string }) {

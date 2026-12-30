@@ -37,7 +37,11 @@
     "export": "Export",
     "exportJson": "Export to JSON",
     "exportCsv": "Export to CSV",
-    "searchPlaceholder": "Search for an expense…",
+    "searchPlaceholder": "Search by name or amount",
+    "noMatches": "No expense matches “{search}”.",
+    "closestTo": "Closest to {amount}",
+    "nearestFirst": "Nearest first",
+    "nameOrNotesContain": "Name or notes contain “{search}”",
     "relativeDay": "{day}, {date}",
     "ActiveUserModal": {
       "title": "Who are you?",
@@ -61,7 +65,10 @@
     "everyone": "everyone",
     "receivedBy": "Received by <strong>{paidBy}</strong> for <paidFor></paidFor>",
     "yourBalance": "Your balance:",
-    "notInvolved": "You are not involved"
+    "notInvolved": "You are not involved",
+    "exactMatch": "Exact match",
+    "amountMore": "{amount} more",
+    "amountLess": "{amount} less"
   },
   "Groups": {
     "myGroups": "My groups",

@@ -1,6 +1,7 @@
 import {
   ActivityType,
   Expense,
+  Prisma,
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
@@ -412,6 +413,29 @@ export async function getCategories() {
   return prisma.category.findMany()
 }
 
+/** What the list shows of an expense. */
+const listedExpenseSelect = {
+  amount: true,
+  category: true,
+  createdAt: true,
+  expenseDate: true,
+  id: true,
+  isReimbursement: true,
+  originalAmount: true,
+  originalCurrency: true,
+  paidBy: { select: { id: true, name: true } },
+  paidFor: {
+    select: {
+      participant: { select: { id: true, name: true } },
+      shares: true,
+    },
+  },
+  splitMode: true,
+  recurrenceRule: true,
+  title: true,
+  _count: { select: { documents: true } },
+} satisfies Prisma.ExpenseSelect
+
 export async function getGroupExpenses(
   groupId: string,
   options?: {
@@ -425,27 +449,7 @@ export async function getGroupExpenses(
   await createRecurringExpenses()
 
   return prisma.expense.findMany({
-    select: {
-      amount: true,
-      category: true,
-      createdAt: true,
-      expenseDate: true,
-      id: true,
-      isReimbursement: true,
-      originalAmount: true,
-      originalCurrency: true,
-      paidBy: { select: { id: true, name: true } },
-      paidFor: {
-        select: {
-          participant: { select: { id: true, name: true } },
-          shares: true,
-        },
-      },
-      splitMode: true,
-      recurrenceRule: true,
-      title: true,
-      _count: { select: { documents: true } },
-    },
+    select: listedExpenseSelect,
     where: {
       groupId,
       expenseDate: options?.month ? getMonthRange(options.month) : undefined,
@@ -461,6 +465,66 @@ export async function getGroupExpenses(
     skip: options && options.offset,
     take: options && options.length,
   })
+}
+
+const CLOSEST_EXPENSES_COUNT = 10
+
+/**
+ * Returns the expenses of a group whose amounts are the closest to `amount`,
+ * nearest first, then newest first. Signs are ignored: an income of 5 is as
+ * close to 5 as an expense of 5.
+ *
+ * Unlike the other readers, this does not create the recurring expenses that are
+ * due: it is loaded along with `getGroupExpenses`, which does.
+ */
+export async function getClosestExpenses(groupId: string, amount: number) {
+  const newestFirst = [
+    { expenseDate: 'desc' },
+    { createdAt: 'desc' },
+    { id: 'asc' },
+  ] satisfies Prisma.ExpenseOrderByWithRelationInput[]
+
+  // The closest ones above and below, among expenses then among incomes. The
+  // closest ones overall are necessarily in there.
+  const candidates = await Promise.all(
+    (
+      [
+        [{ gte: amount }, 'asc'],
+        [{ gte: 0, lt: amount }, 'desc'],
+        [{ lte: -amount }, 'desc'],
+        [{ gt: -amount, lt: 0 }, 'asc'],
+      ] as const
+    ).map(([range, direction]) =>
+      prisma.expense.findMany({
+        select: { id: true, amount: true, expenseDate: true, createdAt: true },
+        where: { groupId, amount: range },
+        orderBy: [{ amount: direction }, ...newestFirst],
+        take: CLOSEST_EXPENSES_COUNT,
+      }),
+    ),
+  )
+
+  const distance = (expense: { amount: number }) =>
+    Math.abs(Math.abs(expense.amount) - amount)
+  const closestIds = candidates
+    .flat()
+    .sort(
+      (a, b) =>
+        distance(a) - distance(b) ||
+        b.expenseDate.getTime() - a.expenseDate.getTime() ||
+        b.createdAt.getTime() - a.createdAt.getTime() ||
+        (a.id < b.id ? -1 : 1),
+    )
+    .slice(0, CLOSEST_EXPENSES_COUNT)
+    .map(({ id }) => id)
+
+  const expenses = await prisma.expense.findMany({
+    select: listedExpenseSelect,
+    where: { groupId, id: { in: closestIds } },
+  })
+  return expenses.sort(
+    (a, b) => closestIds.indexOf(a.id) - closestIds.indexOf(b.id),
+  )
 }
 
 /**

@@ -1,4 +1,9 @@
-import { getGroupExpenseMonths, getGroupExpenses, updateExpense } from './api'
+import {
+  getClosestExpenses,
+  getGroupExpenseMonths,
+  getGroupExpenses,
+  updateExpense,
+} from './api'
 import { prisma } from './prisma'
 import { ExpenseFormValues } from './schemas'
 
@@ -122,6 +127,147 @@ describe('getGroupExpenses filters', () => {
       },
       OR: expect.any(Array),
     })
+  })
+})
+
+describe('getClosestExpenses', () => {
+  type Row = {
+    id: string
+    groupId: string
+    amount: number
+    expenseDate: Date
+    createdAt: Date
+  }
+  type Query = {
+    where: {
+      groupId: string
+      id?: { in: string[] }
+      amount?: { gt?: number; gte?: number; lt?: number; lte?: number }
+    }
+    orderBy?: Partial<Record<keyof Row, 'asc' | 'desc'>>[]
+    take?: number
+  }
+
+  let rows: Row[]
+  const add = (id: string, amount: number, overrides: Partial<Row> = {}) =>
+    rows.push({
+      id,
+      groupId: 'group-1',
+      amount,
+      expenseDate: new Date('2026-12-01T00:00:00.000Z'),
+      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      ...overrides,
+    })
+  const closestIds = async (amount: number) =>
+    (await getClosestExpenses('group-1', amount)).map(({ id }) => id)
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    rows = []
+    // Does what the database would with these queries.
+    jest.mocked(prisma.expense.findMany).mockImplementation((async ({
+      where: { groupId, id, amount = {} },
+      orderBy = [],
+      take,
+    }: Query) => {
+      const { gt, gte, lt, lte } = amount
+      return rows
+        .filter(
+          (row) =>
+            row.groupId === groupId &&
+            (!id || id.in.includes(row.id)) &&
+            (gt === undefined || row.amount > gt) &&
+            (gte === undefined || row.amount >= gte) &&
+            (lt === undefined || row.amount < lt) &&
+            (lte === undefined || row.amount <= lte),
+        )
+        .sort((a, b) => {
+          for (const order of orderBy) {
+            const [[key, direction]] = Object.entries(order) as [
+              keyof Row,
+              string,
+            ][]
+            if (a[key] < b[key]) return direction === 'asc' ? -1 : 1
+            if (a[key] > b[key]) return direction === 'asc' ? 1 : -1
+          }
+          return 0
+        })
+        .slice(0, take)
+    }) as never)
+  })
+
+  it('sorts amounts by closeness, above and below', async () => {
+    add('far', 90_000)
+    add('less', 47_500)
+    add('exact', 50_000)
+    add('more', 51_000)
+    expect(await closestIds(50_000)).toEqual(['exact', 'more', 'less', 'far'])
+  })
+
+  it('compares incomes by their magnitude', async () => {
+    add('expense', 49_000)
+    add('income', -50_000)
+    add('income-more', -50_500)
+    add('income-less', -48_000)
+    expect(await closestIds(50_000)).toEqual([
+      'income',
+      'income-more',
+      'expense',
+      'income-less',
+    ])
+  })
+
+  it('breaks ties by newest first, then by id', async () => {
+    const newer = { expenseDate: new Date('2026-12-02T00:00:00.000Z') }
+    add('c-same', 51_000)
+    add('b-same', -49_000)
+    add('created-later', 49_000, {
+      createdAt: new Date('2026-12-01T11:00:00.000Z'),
+    })
+    add('newer', -51_000, newer)
+    expect(await closestIds(50_000)).toEqual([
+      'newer',
+      'created-later',
+      'b-same',
+      'c-same',
+    ])
+  })
+
+  it('returns 10 expenses, from a bounded number of rows', async () => {
+    for (let i = 1; i <= 50; i++) {
+      add(`above-${i}`, 1_000 + i * 2)
+      add(`below-${i}`, 1_000 - i * 2 - 1)
+    }
+    expect(await closestIds(1_000)).toEqual(
+      [1, 2, 3, 4, 5].flatMap((i) => [`above-${i}`, `below-${i}`]),
+    )
+    for (const [query] of jest.mocked(prisma.expense.findMany).mock.calls)
+      expect(
+        query!.take ?? (query!.where!.id as { in: string[] }).in.length,
+      ).toBe(10)
+  })
+
+  it('keeps the newest of more ties than it returns', async () => {
+    for (let i = 10; i < 30; i++)
+      add(`expense-${i}`, 1_000, {
+        createdAt: new Date(`2026-12-01T10:00:${i}.000Z`),
+      })
+    expect(await closestIds(1_000)).toEqual(
+      Array.from({ length: 10 }, (_, i) => `expense-${29 - i}`),
+    )
+  })
+
+  it('never reads another group', async () => {
+    add('own', 90_000)
+    add('other', 50_000, { groupId: 'group-2' })
+    expect(await closestIds(50_000)).toEqual(['own'])
+    for (const [query] of jest.mocked(prisma.expense.findMany).mock.calls)
+      expect(query!.where!.groupId).toBe('group-1')
+  })
+
+  it('returns nothing for an empty group, nor creates recurring expenses', async () => {
+    expect(await closestIds(2 ** 31 - 1)).toEqual([])
+    expect(prisma.recurringExpenseLink.findMany).not.toHaveBeenCalled()
   })
 })
 

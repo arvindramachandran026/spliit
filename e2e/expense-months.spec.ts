@@ -25,7 +25,7 @@ const newGroup = (page: Page) =>
 const monthButton = (page: Page, month: string) =>
   expenseMonth(page, month).getByRole('button')
 
-const search = (page: Page) => page.getByPlaceholder(/Search for an expense/)
+const search = (page: Page) => page.getByPlaceholder('Search by name or amount')
 
 /** Resolves to the months whose expenses have been requested, as they are. */
 function recordRequestedMonths(page: Page): string[] {

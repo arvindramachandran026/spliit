@@ -89,8 +89,7 @@ test('filters the expense list with the search bar', async ({ page }) => {
   await expect(expenseCard(page, 'Cinema tickets')).toBeVisible()
   await expect(expenseCard(page, 'Train fare')).toBeVisible()
 
-  // Placeholder contains a U+2026 ellipsis, so match on a prefix.
-  await page.getByPlaceholder(/Search for an expense/).fill('Cinema')
+  await page.getByPlaceholder('Search by name or amount').fill('Cinema')
 
   await expect(expenseCard(page, 'Cinema tickets')).toBeVisible()
   await expect(expenseCard(page, 'Train fare')).toHaveCount(0)
@@ -117,7 +116,7 @@ test('the search bar also matches expense notes', async ({ page }) => {
   await expect(expenseCard(page, 'Dinner')).toBeVisible()
   await expect(expenseCard(page, 'Groceries')).toBeVisible()
 
-  await page.getByPlaceholder(/Search for an expense/).fill('lake house')
+  await page.getByPlaceholder('Search by name or amount').fill('lake house')
 
   // Wait for the filter to apply before checking what is left, otherwise the
   // match check passes on the unfiltered list.

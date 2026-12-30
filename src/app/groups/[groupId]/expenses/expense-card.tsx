@@ -3,11 +3,12 @@
 import { ActiveUserBalance } from '@/app/groups/[groupId]/expenses/active-user-balance'
 import { CategoryIcon } from '@/app/groups/[groupId]/expenses/category-icon'
 import { DocumentsCount } from '@/app/groups/[groupId]/expenses/documents-count'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Locale } from '@/i18n/request'
 import { getGroupExpenses } from '@/lib/api'
 import { Currency, getCurrency } from '@/lib/currency'
-import { cn, formatCurrency } from '@/lib/utils'
+import { cn, formatCurrency, formatDateOnly } from '@/lib/utils'
 import { ChevronRight } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
 import Link from 'next/link'
@@ -46,11 +47,41 @@ function Participants({
   return <>{participants}</>
 }
 
+function AmountDifference({
+  difference,
+  currency,
+}: {
+  difference: number
+  currency: Currency
+}) {
+  const t = useTranslations('ExpenseCard')
+  const locale = useLocale()
+
+  if (difference === 0)
+    return (
+      <Badge className="bg-accent text-accent-foreground hover:bg-accent whitespace-nowrap">
+        {t('exactMatch')}
+      </Badge>
+    )
+
+  return (
+    <div className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
+      {t(difference > 0 ? 'amountMore' : 'amountLess', {
+        amount: formatCurrency(currency, Math.abs(difference), locale),
+      })}
+    </div>
+  )
+}
+
 type Props = {
   expense: Expense
   currency: Currency
   groupId: string
   participantCount: number
+  /** For lists that do not have the expenses under their day. */
+  showDate?: boolean
+  /** Shows how the amount compares to this one, in minor units. */
+  comparedAmount?: number
 }
 
 export function ExpenseCard({
@@ -58,6 +89,8 @@ export function ExpenseCard({
   currency,
   groupId,
   participantCount,
+  showDate = false,
+  comparedAmount,
 }: Props) {
   const router = useRouter()
   const locale = useLocale() as Locale
@@ -95,6 +128,14 @@ export function ExpenseCard({
           {expense.title}
         </div>
         <div className="text-xs text-muted-foreground">
+          {showDate && (
+            <>
+              {formatDateOnly(expense.expenseDate, locale, {
+                dateStyle: 'medium',
+              })}
+              {' · '}
+            </>
+          )}
           <Participants expense={expense} participantCount={participantCount} />
         </div>
         <div className="text-xs text-muted-foreground">
@@ -114,6 +155,13 @@ export function ExpenseCard({
           <div className="text-xs text-muted-foreground tabular-nums whitespace-nowrap">
             {originalAmount}
           </div>
+        )}
+        {comparedAmount !== undefined && (
+          <AmountDifference
+            // An income is stored as a negative amount.
+            difference={Math.abs(expense.amount) - comparedAmount}
+            currency={currency}
+          />
         )}
         <div className="text-xs text-muted-foreground">
           <DocumentsCount count={expense._count.documents} />

@@ -211,6 +211,7 @@ export async function seedExpenses(
     /** YYYY-MM-DD */
     date: string
     isReimbursement?: boolean
+    notes?: string
   }[],
 ): Promise<void> {
   const input = encodeURIComponent(JSON.stringify({ json: { groupId } }))
@@ -219,7 +220,8 @@ export async function seedExpenses(
     .json.group.participants
 
   // One at a time: expenses of a same day are listed by creation time.
-  for (const { title, amount, date, isReimbursement = false } of expenses) {
+  for (const expense of expenses) {
+    const { title, amount, date, isReimbursement = false, notes } = expense
     const created = await page.request.post(
       '/api/trpc/groups.expenses.create',
       {
@@ -242,6 +244,7 @@ export async function seedExpenses(
               isReimbursement,
               documents: [],
               recurrenceRule: 'NONE',
+              notes,
             },
           },
         },
