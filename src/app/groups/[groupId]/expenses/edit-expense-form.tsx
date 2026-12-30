@@ -2,8 +2,14 @@
 
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
+import { useQueryClient } from '@tanstack/react-query'
+import { getQueryKey } from '@trpc/react-query'
 import { useRouter } from 'next/navigation'
+import { useEffect } from 'react'
 import { ExpenseForm } from './expense-form'
+
+/** How long a saved form waits for the refreshed expense before it closes. */
+const REFRESH_TIMEOUT_MS = 5_000
 
 export function EditExpenseForm({
   groupId,
@@ -34,6 +40,25 @@ export function EditExpenseForm({
   const utils = trpc.useUtils()
   const router = useRouter()
 
+  // The form only reads the expense when it mounts, so it must never open with
+  // a cached one that a save has outdated. If the refresh has not succeeded by
+  // the time this form closes, forget the expense: the next visit loads it. Not
+  // before, as this form would go blank without it.
+  const queryClient = useQueryClient()
+  useEffect(
+    () => () =>
+      queryClient.removeQueries({
+        queryKey: getQueryKey(
+          trpc.groups.expenses.get,
+          { groupId, expenseId },
+          'query',
+        ),
+        exact: true,
+        predicate: (query) => query.state.isInvalidated,
+      }),
+    [queryClient, groupId, expenseId],
+  )
+
   if (!group || !categories || !expense) return null
 
   return (
@@ -50,6 +75,14 @@ export function EditExpenseForm({
         })
         utils.groups.expenses.invalidate()
         utils.groups.stats.invalidate()
+        // Joins the request the invalidation has just started. It never rejects,
+        // and the save is done, so a slow or failing one only delays leaving.
+        await Promise.race([
+          utils.groups.expenses.get.refetch({ groupId, expenseId }, undefined, {
+            cancelRefetch: false,
+          }),
+          new Promise((resolve) => setTimeout(resolve, REFRESH_TIMEOUT_MS)),
+        ])
         router.push(`/groups/${group.id}`)
       }}
       onDelete={async (participantId) => {
