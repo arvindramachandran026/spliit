@@ -27,7 +27,9 @@
 import { Client } from 'pg'
 import {
   config,
+  EPOCH,
   expenseCountFor,
+  expenseDateFor,
   expenseId,
   groupId,
   paidForCountFor,
@@ -81,13 +83,6 @@ const NAMES = [
   'Sven',
   'Tuva',
 ]
-
-/**
- * Fixed epoch for every generated timestamp. `new Date()` would change the
- * payload on each run and defeat the byte budgets.
- */
-const EPOCH = Date.UTC(2025, 0, 1, 12, 0, 0)
-const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Rows per INSERT. 500 x 15 columns stays well inside the 65535 parameter cap. */
 const CHUNK = 500
@@ -215,7 +210,7 @@ async function main() {
           amount: random.int(250, 25000),
           // Three expenses per day, and a strictly decreasing createdAt, so
           // (expenseDate desc, createdAt desc) is a total order equal to `i`.
-          expenseDate: toDateOnly(EPOCH - Math.floor(i / 3) * DAY_MS),
+          expenseDate: toDateOnly(expenseDateFor(i).getTime()),
           createdAt: toTimestamp(EPOCH - i * 1000),
           categoryId: categories[i % categories.length]!.id,
           paidById: participantId(g, i % participants),

@@ -91,6 +91,35 @@ export const deepPageOffset =
   Math.floor(config.largeGroupExpenses / 2 / config.pageSize) * config.pageSize
 
 /**
+ * Fixed epoch for every generated timestamp. `new Date()` would change the
+ * payload on each run and defeat the byte budgets.
+ */
+export const EPOCH = Date.UTC(2025, 0, 1, 12, 0, 0)
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Three expenses per day, going back in time from the epoch. */
+export const expenseDateFor = (expenseIndex: number) =>
+  new Date(EPOCH - Math.floor(expenseIndex / 3) * DAY_MS)
+
+const largeGroupMonths = Array.from(
+  { length: config.largeGroupExpenses },
+  (_, i) => expenseDateFor(i).toISOString().slice(0, 7),
+)
+
+/** How many months the large group has expenses in. */
+export const monthCount = new Set(largeGroupMonths).size
+
+/**
+ * The month opened by the `first-page` step, and how many expenses it holds.
+ * Not the latest one: the epoch is the first of a month, so that one holds a
+ * single day.
+ */
+export const OPEN_MONTH = '2024-12'
+export const openMonthExpenseCount = largeGroupMonths.filter(
+  (month) => month === OPEN_MONTH,
+).length
+
+/**
  * Every 10th expense in the large group gets this token in its title, so the
  * search step matches an exactly known number of rows. See `seed.ts`.
  */

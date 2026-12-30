@@ -197,6 +197,60 @@ export async function addExpense(
   await page.waitForURL(EXPENSES_URL, { timeout: 30_000 })
 }
 
+/**
+ * Creates expenses through the API, for lists that would take too long to enter
+ * in the form. Each is paid by the first participant and split evenly.
+ */
+export async function seedExpenses(
+  page: Page,
+  groupId: string,
+  expenses: {
+    title: string
+    /** In cents. */
+    amount: number
+    /** YYYY-MM-DD */
+    date: string
+    isReimbursement?: boolean
+  }[],
+): Promise<void> {
+  const input = encodeURIComponent(JSON.stringify({ json: { groupId } }))
+  const response = await page.request.get(`/api/trpc/groups.get?input=${input}`)
+  const participants: { id: string }[] = (await response.json()).result.data
+    .json.group.participants
+
+  // One at a time: expenses of a same day are listed by creation time.
+  for (const { title, amount, date, isReimbursement = false } of expenses) {
+    const created = await page.request.post(
+      '/api/trpc/groups.expenses.create',
+      {
+        data: {
+          json: {
+            groupId,
+            expenseFormValues: {
+              expenseDate: date,
+              title,
+              category: 0,
+              amount,
+              originalCurrency: '',
+              paidBy: participants[0].id,
+              paidFor: participants.map(({ id }) => ({
+                participant: id,
+                shares: 100,
+              })),
+              splitMode: 'EVENLY',
+              saveDefaultSplittingOptions: false,
+              isReimbursement,
+              documents: [],
+              recurrenceRule: 'NONE',
+            },
+          },
+        },
+      },
+    )
+    expect(created.ok(), await created.text()).toBe(true)
+  }
+}
+
 export async function openTab(page: Page, tab: GroupTab): Promise<void> {
   const path = new RegExp(`/groups/[^/]+/${TAB_PATHS[tab]}(\\?|$)`)
   await clickUntil(
@@ -205,8 +259,34 @@ export async function openTab(page: Page, tab: GroupTab): Promise<void> {
   )
 }
 
-/** Opens an expense for editing. The card is a div with onClick, not a link. */
+/** A month of the expense list, given as YYYY-MM. */
+export function expenseMonth(page: Page, month: string): Locator {
+  return page.locator(`[data-testid="expense-month"][data-month="${month}"]`)
+}
+
+/**
+ * Opens every month of the expense list. Only the latest one starts open, so
+ * which months a test finds closed depends on the day it runs.
+ */
+export async function openAllMonths(page: Page): Promise<void> {
+  await expect(page.getByTestId('expense-month').first()).toBeVisible({
+    timeout: 20_000,
+  })
+  const closed = page.locator(
+    '[data-testid="expense-month"] button[aria-expanded="false"]',
+  )
+  await expect(async () => {
+    if ((await closed.count()) > 0) await closed.first().click()
+    expect(await closed.count()).toBe(0)
+  }).toPass({ timeout: 20_000 })
+}
+
+/**
+ * Opens an expense for editing, wherever it is in the list. The card is a div
+ * with onClick, not a link.
+ */
 export async function openExpense(page: Page, title: string): Promise<void> {
+  await openAllMonths(page)
   await clickUntil(
     () =>
       page

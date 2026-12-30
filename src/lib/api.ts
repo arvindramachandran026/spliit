@@ -4,6 +4,11 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import {
+  ExpenseMonth,
+  getExpenseMonths,
+  getMonthRange,
+} from '@/lib/date-groups'
 import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
@@ -409,7 +414,13 @@ export async function getCategories() {
 
 export async function getGroupExpenses(
   groupId: string,
-  options?: { offset?: number; length?: number; filter?: string },
+  options?: {
+    offset?: number
+    length?: number
+    filter?: string
+    /** `YYYY-MM` */
+    month?: string
+  },
 ) {
   await createRecurringExpenses()
 
@@ -437,6 +448,7 @@ export async function getGroupExpenses(
     },
     where: {
       groupId,
+      expenseDate: options?.month ? getMonthRange(options.month) : undefined,
       // Search matches the title or the notes (#601).
       OR: options?.filter
         ? [
@@ -449,6 +461,33 @@ export async function getGroupExpenses(
     skip: options && options.offset,
     take: options && options.length,
   })
+}
+
+/**
+ * Returns the months a group has expenses in, newest first, with what was spent
+ * in each. The database adds up every day and only the days are read, as Prisma
+ * cannot group by a part of a date.
+ */
+export async function getGroupExpenseMonths(
+  groupId: string,
+): Promise<ExpenseMonth[]> {
+  await createRecurringExpenses()
+
+  const subtotals = await prisma.expense.groupBy({
+    by: ['expenseDate', 'isReimbursement'],
+    where: { groupId },
+    _sum: { amount: true },
+    _count: { _all: true },
+  })
+
+  return getExpenseMonths(
+    subtotals.map(({ expenseDate, isReimbursement, _sum, _count }) => ({
+      expenseDate,
+      isReimbursement,
+      amount: _sum.amount ?? 0,
+      count: _count._all,
+    })),
+  )
 }
 
 export async function getGroupExpenseCount(groupId: string) {

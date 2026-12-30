@@ -38,8 +38,9 @@ PERF_LARGE_GROUP_EXPENSES=10000 PERF_ITERATIONS=50 npm run perf
 | Scenario                 | Screen                            | Procedures                                               |
 | ------------------------ | --------------------------------- | -------------------------------------------------------- |
 | `list-groups:home`       | `/groups`                         | `groups.list` + `groups.balances.forUser`                |
-| `view-group:first-page`  | `/groups/[id]/expenses`           | `groups.get` + `groups.expenses.list`                    |
-| `view-group:deep-page`   | scrolled halfway down that list   | `groups.expenses.list` at a deep offset                  |
+| `view-group:months`      | `/groups/[id]/expenses`           | `groups.get` + `groups.expenses.months`                  |
+| `view-group:first-page`  | the month open on that page       | `groups.expenses.list` for a month                       |
+| `view-group:deep-page`   | scrolled deep in a long result    | `groups.expenses.list` at a deep offset                  |
 | `view-group:search`      | the search box on that list       | `groups.expenses.list` with a filter                     |
 | `view-group:balances`    | the Balances tab                  | `groups.balances.list`                                   |
 | `view-expense:edit-form` | `/groups/[id]/expenses/[id]/edit` | `groups.get` + `categories.list` + `groups.expenses.get` |

@@ -1,4 +1,4 @@
-import { getGroupExpenses, updateExpense } from './api'
+import { getGroupExpenseMonths, getGroupExpenses, updateExpense } from './api'
 import { prisma } from './prisma'
 import { ExpenseFormValues } from './schemas'
 
@@ -6,7 +6,12 @@ jest.mock('./prisma', () => ({
   prisma: {
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
-    expense: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
+    expense: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      groupBy: jest.fn(),
+      update: jest.fn(),
+    },
     group: { findUnique: jest.fn() },
     recurringExpenseLink: { findMany: jest.fn() },
   },
@@ -89,6 +94,71 @@ describe('getGroupExpenses', () => {
     // Reusing the id would point the existing document at the new expense
     // and take it away from the expense it was uploaded for.
     expect(documents.createMany.data[0].id).not.toBe(document.id)
+  })
+})
+
+describe('getGroupExpenses filters', () => {
+  const where = () =>
+    jest.mocked(prisma.expense.findMany).mock.lastCall![0]!.where!
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.mocked(prisma.recurringExpenseLink.findMany).mockResolvedValue([])
+    jest.mocked(prisma.expense.findMany).mockResolvedValue([])
+  })
+
+  it('reads every month unless given one', async () => {
+    await getGroupExpenses('group-1', { offset: 0, length: 21, filter: '' })
+    expect(where()).toEqual({ groupId: 'group-1' })
+  })
+
+  it('restricts the dates to a month, along with a search', async () => {
+    await getGroupExpenses('group-1', { month: '2026-12', filter: 'rent' })
+    expect(where()).toEqual({
+      groupId: 'group-1',
+      expenseDate: {
+        gte: new Date('2026-12-01T00:00:00.000Z'),
+        lt: new Date('2027-01-01T00:00:00.000Z'),
+      },
+      OR: expect.any(Array),
+    })
+  })
+})
+
+describe('getGroupExpenseMonths', () => {
+  it('creates the due recurring expenses, then adds up the group', async () => {
+    const calls: string[] = []
+    jest
+      .mocked(prisma.recurringExpenseLink.findMany)
+      .mockImplementation((async () => {
+        calls.push('recurring')
+        return []
+      }) as never)
+    jest.mocked(prisma.expense.groupBy).mockImplementation((async () => {
+      calls.push('groupBy')
+      return [
+        {
+          expenseDate: new Date('2026-12-01T00:00:00.000Z'),
+          isReimbursement: false,
+          _sum: { amount: 3_000_000_000 },
+          _count: { _all: 3 },
+        },
+        {
+          expenseDate: new Date('2026-12-01T00:00:00.000Z'),
+          isReimbursement: true,
+          _sum: { amount: 500 },
+          _count: { _all: 1 },
+        },
+      ]
+    }) as never)
+
+    expect(await getGroupExpenseMonths('group-1')).toEqual([
+      { month: '2026-12', total: 3_000_000_000, count: 4 },
+    ])
+    expect(calls).toEqual(['recurring', 'groupBy'])
+    expect(jest.mocked(prisma.expense.groupBy).mock.lastCall![0].where).toEqual(
+      { groupId: 'group-1' },
+    )
   })
 })
 

@@ -24,6 +24,8 @@
 import {
   config,
   LARGE_GROUP,
+  monthCount,
+  openMonthExpenseCount,
   paidForCountFor,
   participantCountFor,
   searchMatchCount,
@@ -51,6 +53,7 @@ export type Budget = {
 /**
  * Every `getGroupExpenses` call pays for an unscoped `createRecurringExpenses()`
  * pass before its own query -- see src/lib/api.ts. Two operations, not one.
+ * `getGroupExpenseMonths` does the same.
  */
 const EXPENSE_READ_QUERIES = 2
 
@@ -74,11 +77,23 @@ export const budgets: Record<string, Budget> = {
     dbQueries: 1 + config.groups * (GROUP_READ_QUERIES + EXPENSE_READ_QUERIES),
   },
 
+  /**
+   * The size only grows with the number of months: the expenses are added up in
+   * the database, by day, and by the server from there.
+   */
+  'view-group:months': {
+    requests: 1,
+    bytes: 1_500 + monthCount * 60,
+    rows: largeGroupParticipants + monthCount,
+    dbQueries: GROUP_READ_QUERIES + EXPENSE_READ_QUERIES,
+  },
+
   'view-group:first-page': {
     requests: 1,
-    bytes: 1_500 + config.pageSize * 1_340,
-    rows: largeGroupParticipants + config.pageSize,
-    dbQueries: GROUP_READ_QUERIES + EXPENSE_READ_QUERIES,
+    bytes: config.pageSize * 1_340,
+    // A full page, unless the dataset is too small to fill it within a month.
+    rows: Math.min(config.pageSize, openMonthExpenseCount),
+    dbQueries: EXPENSE_READ_QUERIES,
   },
 
   /**
