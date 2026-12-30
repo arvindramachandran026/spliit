@@ -56,6 +56,48 @@ test('renames a group and adds a participant afterwards', async ({ page }) => {
   await expectBalance(page, 'Dave', 60)
 })
 
+test('keeps the group information in Settings, without a tab', async ({
+  page,
+}) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Information ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+  await openTab(page, 'Settings')
+  await expect(page.getByRole('tab')).toHaveCount(5)
+  await expect(
+    page.getByRole('tab', { name: 'Information', exact: true }),
+  ).toHaveCount(0)
+
+  const text = 'Alarm code 1234\nIBAN: ask Bob'
+  const information = page.locator('textarea[name="information"]')
+  await fillStable(information, text)
+  const saved = page.waitForResponse(
+    (response) => response.url().includes('groups.update') && response.ok(),
+  )
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await saved
+
+  await page.reload()
+  await expect(information).toHaveValue(text)
+
+  const response = await page.request.get(
+    `/groups/${groupId}/expenses/export/json`,
+  )
+  expect((await response.json()).information).toBe(text)
+})
+
+test('redirects old Information links to the expenses', async ({ page }) => {
+  const groupId = await createGroup(page, {
+    name: `E2E Information ${uniqueSuffix()}`,
+    participants: ['Alice', 'Bob'],
+  })
+
+  await page.goto(`/groups/${groupId}/information`)
+  await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/expenses$`))
+  await expect(page.getByText(/doesn.t contain any expense yet/)).toBeVisible()
+})
+
 test('lists visited groups under Recent groups', async ({ page }) => {
   const first = `E2E Recent A ${uniqueSuffix()}`
   const second = `E2E Recent B ${uniqueSuffix()}`

@@ -1,14 +1,7 @@
 'use client'
 
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import {
-  Activity,
-  BarChart3,
-  Info,
-  Receipt,
-  Scale,
-  Settings,
-} from 'lucide-react'
+import { Activity, BarChart3, Receipt, Scale, Settings } from 'lucide-react'
 import { useTranslations } from 'next-intl'
 import { usePathname, useRouter } from 'next/navigation'
 import { ComponentType, startTransition, useEffect, useOptimistic } from 'react'
@@ -16,7 +9,6 @@ import { ComponentType, startTransition, useEffect, useOptimistic } from 'react'
 const TAB_VALUES = [
   'expenses',
   'balances',
-  'information',
   'stats',
   'activity',
   'edit',
@@ -43,7 +35,6 @@ export function GroupTabs({ groupId }: Props) {
   }[] = [
     { value: 'expenses', label: t('Expenses.title'), Icon: Receipt },
     { value: 'balances', label: t('Balances.title'), Icon: Scale },
-    { value: 'information', label: t('Information.title'), Icon: Info },
     { value: 'stats', label: t('Stats.title'), Icon: BarChart3 },
     { value: 'activity', label: t('Activity.title'), Icon: Activity },
     { value: 'edit', label: t('Settings.title'), Icon: Settings },

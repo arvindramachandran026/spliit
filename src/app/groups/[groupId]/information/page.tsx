@@ -1,19 +1,11 @@
-import GroupInformation from '@/app/groups/[groupId]/information/group-information'
-import { getTranslations } from 'next-intl/server'
+import { redirect } from 'next/navigation'
 
-export async function generateMetadata() {
-  const t = await getTranslations('Information')
-
-  return {
-    title: t('title'),
-  }
-}
-
+/** The Information tab is gone, but links to it are still around. */
 export default async function InformationPage({
   params,
 }: {
   params: Promise<{ groupId: string }>
 }) {
   const { groupId } = await params
-  return <GroupInformation groupId={groupId} />
+  redirect(`/groups/${groupId}/expenses`)
 }

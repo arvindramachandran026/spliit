@@ -128,7 +128,6 @@ describe('GroupTabs', () => {
   it('prefetches the other tabs', () => {
     expect(prefetch.mock.calls.map(([href]) => href)).toEqual([
       '/groups/abc/balances',
-      '/groups/abc/information',
       '/groups/abc/stats',
       '/groups/abc/activity',
       '/groups/abc/edit',

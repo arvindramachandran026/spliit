@@ -15,12 +15,11 @@ export type SplitMode = 'EVENLY' | 'BY_SHARES' | 'BY_PERCENTAGE' | 'BY_AMOUNT'
 export type Recurrence = 'None' | 'Daily' | 'Weekly' | 'Monthly'
 
 export type GroupTab =
-  'Expenses' | 'Balances' | 'Information' | 'Stats' | 'Activity' | 'Settings'
+  'Expenses' | 'Balances' | 'Stats' | 'Activity' | 'Settings'
 
 const TAB_PATHS: Record<GroupTab, string> = {
   Expenses: 'expenses',
   Balances: 'balances',
-  Information: 'information',
   Stats: 'stats',
   Activity: 'activity',
   Settings: 'edit',
