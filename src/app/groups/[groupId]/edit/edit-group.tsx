@@ -1,5 +1,6 @@
 'use client'
 
+import { TabLoading } from '@/app/groups/[groupId]/tab-loading'
 import { GroupForm } from '@/components/group-form'
 import { RuntimeFeatureFlags } from '@/lib/featureFlags'
 import { trpc } from '@/trpc/client'
@@ -15,7 +16,7 @@ export const EditGroup = ({
   const { mutateAsync } = trpc.groups.update.useMutation()
   const utils = trpc.useUtils()
 
-  if (isLoading) return <></>
+  if (isLoading) return <TabLoading />
 
   return (
     <GroupForm
