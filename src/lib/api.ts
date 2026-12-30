@@ -133,15 +133,17 @@ export async function deleteExpense(
   participantId?: string,
 ) {
   const existingExpense = await getExpense(groupId, expenseId)
+  // Limited to the group, as is reading the expense. Nothing to do if there is
+  // no such expense, which someone else may just have deleted.
+  const { count } = await prisma.expense.deleteMany({
+    where: { id: expenseId, groupId },
+  })
+  if (count === 0) return
+
   await logActivity(groupId, ActivityType.DELETE_EXPENSE, {
     participantId,
     expenseId,
     data: existingExpense?.title,
-  })
-
-  await prisma.expense.delete({
-    where: { id: expenseId },
-    include: { paidFor: true, paidBy: true },
   })
 }
 
@@ -371,45 +373,80 @@ export async function updateExpense(
   })
 }
 
+/**
+ * `removedParticipantIds` are the participants the user removed. Someone else
+ * may have added others since the user opened the form: those are missing from
+ * its values too, but must stay. A page loaded before this was sent leaves it
+ * out, and every participant missing from the values is then taken as removed.
+ *
+ * Either way, participants with expenses are kept: deleting them would delete
+ * these expenses along with them.
+ */
 export async function updateGroup(
   groupId: string,
   groupFormValues: GroupFormValues,
   participantId?: string,
+  removedParticipantIds?: string[],
 ) {
   const existingGroup = await getGroup(groupId)
   if (!existingGroup) throw new Error('Invalid group ID')
 
+  const idsToDelete = existingGroup.participants
+    .map(({ id }) => id)
+    .filter(
+      (id) =>
+        !groupFormValues.participants.some((p) => p.id === id) &&
+        (removedParticipantIds?.includes(id) ?? true),
+    )
+
   await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
 
-  return prisma.group.update({
-    where: { id: groupId },
-    data: {
-      name: groupFormValues.name,
-      information: groupFormValues.information,
-      currency: groupFormValues.currency,
-      currencyCode: groupFormValues.currencyCode,
-      participants: {
-        deleteMany: existingGroup.participants.filter(
-          (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),
-        ),
-        updateMany: groupFormValues.participants
-          .filter((participant) => participant.id !== undefined)
-          .map((participant) => ({
-            where: { id: participant.id },
-            data: {
-              name: participant.name,
-            },
-          })),
-        createMany: {
-          data: groupFormValues.participants
-            .filter((participant) => participant.id === undefined)
+  return prisma.$transaction(async (transaction) => {
+    if (idsToDelete.length > 0) {
+      // Makes an expense being added for one of them wait, so that none can
+      // appear between checking for expenses and deleting.
+      await transaction.$queryRaw`
+        SELECT "id" FROM "Participant"
+        WHERE "groupId" = ${groupId} AND "id" IN (${Prisma.join(idsToDelete)})
+        ORDER BY "id" FOR UPDATE`
+      await transaction.participant.deleteMany({
+        where: {
+          groupId,
+          id: { in: idsToDelete },
+          expensesPaidBy: { none: {} },
+          expensesPaidFor: { none: {} },
+        },
+      })
+    }
+
+    return transaction.group.update({
+      where: { id: groupId },
+      include: { participants: true },
+      data: {
+        name: groupFormValues.name,
+        information: groupFormValues.information,
+        currency: groupFormValues.currency,
+        currencyCode: groupFormValues.currencyCode,
+        participants: {
+          updateMany: groupFormValues.participants
+            .filter((participant) => participant.id !== undefined)
             .map((participant) => ({
-              id: randomId(),
-              name: participant.name,
+              where: { id: participant.id },
+              data: {
+                name: participant.name,
+              },
             })),
+          createMany: {
+            data: groupFormValues.participants
+              .filter((participant) => participant.id === undefined)
+              .map((participant) => ({
+                id: randomId(),
+                name: participant.name,
+              })),
+          },
         },
       },
-    },
+    })
   })
 }
 
@@ -708,9 +745,10 @@ export async function getActiveRecurringExpenses(groupId: string) {
   })
 }
 
+/** Returns the expense, or null if the given group has no such expense. */
 export async function getExpense(groupId: string, expenseId: string) {
   return prisma.expense.findUnique({
-    where: { id: expenseId },
+    where: { id: expenseId, groupId },
     include: {
       paidBy: true,
       paidFor: true,

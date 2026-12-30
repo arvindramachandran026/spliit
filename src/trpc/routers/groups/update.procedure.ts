@@ -9,8 +9,18 @@ export const updateGroupProcedure = baseProcedure
       groupId: z.string().min(1),
       groupFormValues: groupFormSchema,
       participantId: z.string().optional(),
+      removedParticipantIds: z.array(z.string().max(64)).max(1_000).optional(),
     }),
   )
-  .mutation(async ({ input: { groupId, groupFormValues, participantId } }) => {
-    await updateGroup(groupId, groupFormValues, participantId)
-  })
+  .mutation(
+    async ({
+      input: { groupId, groupFormValues, participantId, removedParticipantIds },
+    }) => ({
+      group: await updateGroup(
+        groupId,
+        groupFormValues,
+        participantId,
+        removedParticipantIds,
+      ),
+    }),
+  )

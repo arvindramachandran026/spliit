@@ -49,12 +49,24 @@ import { useFieldArray, useForm } from 'react-hook-form'
 import { CurrencySelector } from './currency-selector'
 import { Textarea } from './ui/textarea'
 
+type Group = NonNullable<Awaited<ReturnType<typeof getGroup>>>
+
+const getFormValues = (group: Group): GroupFormValues => ({
+  name: group.name,
+  information: group.information ?? '',
+  currency: group.currency ?? '',
+  currencyCode: group.currencyCode ?? '',
+  participants: group.participants,
+})
+
 export type Props = {
-  group?: NonNullable<Awaited<ReturnType<typeof getGroup>>>
+  group?: Group
+  /** May return the group as saved, for the form to go on from there. */
   onSubmit: (
     groupFormValues: GroupFormValues,
     participantId?: string,
-  ) => Promise<void>
+    removedParticipantIds?: string[],
+  ) => Promise<Group | void>
   protectedParticipantIds?: string[]
   /** Resolved on the server, since the runtime variable is not public. */
   defaultCurrencyCode?: string
@@ -74,13 +86,7 @@ export function GroupForm({
   const form = useForm<GroupFormValues>({
     resolver: zodResolver(groupFormSchema),
     defaultValues: group
-      ? {
-          name: group.name,
-          information: group.information ?? '',
-          currency: group.currency ?? '',
-          currencyCode: group.currencyCode ?? '',
-          participants: group.participants,
-        }
+      ? getFormValues(group)
       : {
           name: '',
           information: '',
@@ -137,11 +143,25 @@ export function GroupForm({
           } else {
             sendEvent({ event: 'group: create', props: {} }, `/groups`)
           }
-          await onSubmit(
+          // Compared with what the form started from, not with the group as it
+          // is now: the user has not seen who was added since.
+          const removedParticipantIds = (
+            form.formState.defaultValues?.participants ?? []
+          ).flatMap((participant) =>
+            participant?.id &&
+            !values.participants.some(({ id }) => id === participant.id)
+              ? [participant.id]
+              : [],
+          )
+          const savedGroup = await onSubmit(
             values,
             group?.participants.find((p) => p.name === activeUser)?.id ??
               undefined,
+            removedParticipantIds,
           )
+          // Gives the participants just added their ids, without which saving
+          // again would add them again.
+          if (savedGroup) form.reset(getFormValues(savedGroup))
         })}
       >
         <Card className="mb-4">

@@ -21,9 +21,19 @@ export const EditGroup = ({
   return (
     <GroupForm
       group={data?.group}
-      onSubmit={async (groupFormValues, participantId) => {
-        await mutateAsync({ groupId, participantId, groupFormValues })
+      onSubmit={async (
+        groupFormValues,
+        participantId,
+        removedParticipantIds,
+      ) => {
+        const { group } = await mutateAsync({
+          groupId,
+          participantId,
+          groupFormValues,
+          removedParticipantIds,
+        })
         await utils.groups.invalidate()
+        return group
       }}
       protectedParticipantIds={data?.participantsWithExpenses}
       enableGroupDeletion={runtimeFeatureFlags.enableGroupDeletion}

@@ -1,8 +1,10 @@
 import {
   createCategory,
   createExpense,
+  deleteExpense,
   getCategories,
   getClosestExpenses,
+  getExpense,
   getGroupExpenseMonths,
   getGroupExpenses,
   getSuggestedCategoryId,
@@ -18,6 +20,7 @@ jest.mock('./prisma', () => ({
     category: { findFirst: jest.fn(), findMany: jest.fn() },
     expense: {
       create: jest.fn(),
+      deleteMany: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
       groupBy: jest.fn(),
@@ -805,5 +808,28 @@ describe('categories', () => {
       expect(prisma.expense.update).toHaveBeenCalled()
       expect(prisma.category.findFirst).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('an expense of another group', () => {
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.mocked(prisma.expense.findUnique).mockResolvedValue(null)
+  })
+
+  it('is only looked up in the given group', async () => {
+    expect(await getExpense('group-1', 'expense-1')).toBeNull()
+    expect(
+      jest.mocked(prisma.expense.findUnique).mock.calls[0][0].where,
+    ).toEqual({ id: 'expense-1', groupId: 'group-1' })
+  })
+
+  it('is neither deleted nor recorded as such', async () => {
+    jest.mocked(prisma.expense.deleteMany).mockResolvedValue({ count: 0 })
+    await deleteExpense('group-1', 'expense-1')
+    expect(prisma.expense.deleteMany).toHaveBeenCalledWith({
+      where: { id: 'expense-1', groupId: 'group-1' },
+    })
+    expect(prisma.activity.create).not.toHaveBeenCalled()
   })
 })
