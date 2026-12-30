@@ -22,17 +22,22 @@ import { forwardRef, useEffect, useState } from 'react'
 
 type Props = {
   categories: Category[]
+  /** Also called with `defaultValue`, on mount and whenever it changes. */
   onValueChange: (categoryId: Category['id']) => void
+  /** Called only when the user picks a category, even the current one. */
+  onUserPick?: (categoryId: Category['id']) => void
   /** Category ID to be selected by default. Overwriting this value will update current selection, too. */
   defaultValue: Category['id']
   isLoading: boolean
-}
+} & Pick<ButtonProps, 'id' | 'aria-describedby' | 'aria-invalid'>
 
 export function CategorySelector({
   categories,
   onValueChange,
+  onUserPick,
   defaultValue,
   isLoading,
+  ...buttonProps
 }: Props) {
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState<number>(defaultValue)
@@ -44,6 +49,13 @@ export function CategorySelector({
     onValueChange(defaultValue)
   }, [defaultValue])
 
+  const pick = (id: Category['id']) => {
+    setValue(id)
+    onValueChange(id)
+    onUserPick?.(id)
+    setOpen(false)
+  }
+
   const selectedCategory =
     categories.find((category) => category.id === value) ?? categories[0]
 
@@ -52,20 +64,14 @@ export function CategorySelector({
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <CategoryButton
+            {...buttonProps}
             category={selectedCategory}
             open={open}
             isLoading={isLoading}
           />
         </PopoverTrigger>
         <PopoverContent className="p-0" align="start">
-          <CategoryCommand
-            categories={categories}
-            onValueChange={(id) => {
-              setValue(id)
-              onValueChange(id)
-              setOpen(false)
-            }}
-          />
+          <CategoryCommand categories={categories} onValueChange={pick} />
         </PopoverContent>
       </Popover>
     )
@@ -75,20 +81,14 @@ export function CategorySelector({
     <Drawer open={open} onOpenChange={setOpen}>
       <DrawerTrigger asChild>
         <CategoryButton
+          {...buttonProps}
           category={selectedCategory}
           open={open}
           isLoading={isLoading}
         />
       </DrawerTrigger>
       <DrawerContent className="p-0">
-        <CategoryCommand
-          categories={categories}
-          onValueChange={(id) => {
-            setValue(id)
-            onValueChange(id)
-            setOpen(false)
-          }}
-        />
+        <CategoryCommand categories={categories} onValueChange={pick} />
       </DrawerContent>
     </Drawer>
   )

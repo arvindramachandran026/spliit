@@ -2,6 +2,7 @@ import {
   getClosestExpenses,
   getGroupExpenseMonths,
   getGroupExpenses,
+  getSuggestedCategoryId,
   updateExpense,
 } from './api'
 import { prisma } from './prisma'
@@ -305,6 +306,75 @@ describe('getGroupExpenseMonths', () => {
     expect(jest.mocked(prisma.expense.groupBy).mock.lastCall![0].where).toEqual(
       { groupId: 'group-1' },
     )
+  })
+})
+
+describe('getSuggestedCategoryId', () => {
+  const findMany = jest.mocked(prisma.expense.findMany)
+  const stored = [
+    { groupId: 'group-1', title: 'Swiggy', categoryId: 9 },
+    { groupId: 'group-1', title: 'Uber', categoryId: 0 },
+    { groupId: 'group-1', title: 'Uber', categoryId: 1 },
+    { groupId: 'group-1', title: 'Zomato', categoryId: 23, repaid: true },
+    { groupId: 'group-2', title: 'Netflix', categoryId: 5 },
+  ]
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    findMany.mockImplementation((async ({
+      where,
+    }: {
+      where: {
+        groupId: string
+        isReimbursement: boolean
+        categoryId: { notIn: number[] }
+      }
+    }) =>
+      stored.filter(
+        (expense) =>
+          expense.groupId === where.groupId &&
+          !!expense.repaid === where.isReimbursement &&
+          !where.categoryId.notIn.includes(expense.categoryId),
+      )) as never)
+  })
+
+  it('prefers what the group chose before to the keywords', async () => {
+    expect(await getSuggestedCategoryId('group-1', 'swiggy 2')).toBe(9)
+    expect(await getSuggestedCategoryId('group-2', 'swiggy 2')).toBe(8)
+  })
+
+  it('does not learn from another group', async () => {
+    expect(await getSuggestedCategoryId('group-2', 'Netflix')).toBe(5)
+    expect(await getSuggestedCategoryId('group-1', 'Netflix')).toBe(2)
+  })
+
+  it('ignores General, Payment and reimbursements', async () => {
+    expect(await getSuggestedCategoryId('group-1', 'Uber')).toBe(35)
+    expect(await getSuggestedCategoryId('group-1', 'Zomato')).toBe(8)
+  })
+
+  it('returns null when nothing matches', async () => {
+    expect(await getSuggestedCategoryId('group-1', 'Stuff')).toBeNull()
+  })
+
+  it('reads a bounded number of recent expenses and nothing else', async () => {
+    await getSuggestedCategoryId('group-1', 'Uber')
+
+    expect(findMany).toHaveBeenCalledTimes(1)
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        select: { title: true, categoryId: true },
+        orderBy: [
+          { expenseDate: 'desc' },
+          { createdAt: 'desc' },
+          { id: 'asc' },
+        ],
+        take: 500,
+      }),
+    )
+    // Creating the recurring expenses that are due would start with this.
+    expect(prisma.recurringExpenseLink.findMany).not.toHaveBeenCalled()
+    expect(prisma.$transaction).not.toHaveBeenCalled()
   })
 })
 

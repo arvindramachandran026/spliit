@@ -5,12 +5,14 @@ import { deleteGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/dele
 import { getGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/get.procedure'
 import { listGroupExpensesProcedure } from '@/trpc/routers/groups/expenses/list.procedure'
 import { listGroupExpenseMonthsProcedure } from '@/trpc/routers/groups/expenses/months.procedure'
+import { suggestExpenseCategoryProcedure } from '@/trpc/routers/groups/expenses/suggest-category.procedure'
 import { updateGroupExpenseProcedure } from '@/trpc/routers/groups/expenses/update.procedure'
 
 export const groupExpensesRouter = createTRPCRouter({
   list: listGroupExpensesProcedure,
   months: listGroupExpenseMonthsProcedure,
   closest: listClosestGroupExpensesProcedure,
+  suggestCategory: suggestExpenseCategoryProcedure,
   get: getGroupExpenseProcedure,
   create: createGroupExpenseProcedure,
   update: updateGroupExpenseProcedure,

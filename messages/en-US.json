@@ -293,7 +293,8 @@
       "description": "Use this when someone is paying back money they owe. It updates balances but doesn’t count as group spending."
     },
     "categoryField": {
-      "label": "Category"
+      "label": "Category",
+      "pickedFromTitle": "Picked from the title. Tap to change."
     },
     "notesField": {
       "label": "Notes"

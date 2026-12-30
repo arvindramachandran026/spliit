@@ -5,6 +5,7 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import { suggestCategory } from '@/lib/category-suggestion'
 import {
   ExpenseMonth,
   getExpenseMonths,
@@ -411,6 +412,28 @@ export async function getGroup(groupId: string) {
 
 export async function getCategories() {
   return prisma.category.findMany()
+}
+
+const CATEGORY_HISTORY_SIZE = 500
+
+/**
+ * Returns the id of the category that suits the title of a new expense, from
+ * the past expenses of the group or else from keywords, or null.
+ */
+export async function getSuggestedCategoryId(groupId: string, title: string) {
+  const pastExpenses = await prisma.expense.findMany({
+    select: { title: true, categoryId: true },
+    where: {
+      groupId,
+      isReimbursement: false,
+      // General is the default, so it does not tell what the user would choose,
+      // and Payment is for reimbursements.
+      categoryId: { notIn: [0, 1] },
+    },
+    orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+    take: CATEGORY_HISTORY_SIZE,
+  })
+  return suggestCategory(title, pastExpenses)
 }
 
 /** What the list shows of an expense. */

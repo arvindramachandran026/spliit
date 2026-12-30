@@ -74,6 +74,7 @@ import { match } from 'ts-pattern'
 import { DeletePopup } from '../../../../components/delete-popup'
 import { extractCategoryFromTitle } from '../../../../components/expense-form-actions'
 import { Textarea } from '../../../../components/ui/textarea'
+import { useCategorySuggestion } from './use-category-suggestion'
 
 /**
  * Keeps only what can be part of a number in the typed value. Given a
@@ -191,6 +192,7 @@ export function ExpenseForm({
   runtimeFeatureFlags: RuntimeFeatureFlags
 }) {
   const t = useTranslations('ExpenseForm')
+  const tCategories = useTranslations('Categories')
   const locale = useLocale() as Locale
   const isCreate = expense === undefined
   const searchParams = useSearchParams()
@@ -402,6 +404,23 @@ export function ExpenseForm({
    * amount to actually transfer, derived from it.
    */
   const convertFromGroupCurrency = !!form.watch('isReimbursement')
+
+  const canSuggestCategory =
+    isCreate &&
+    !isRepayment &&
+    !searchParams.get('categoryId') &&
+    !runtimeFeatureFlags.enableCategoryExtract
+  const categorySuggestion = useCategorySuggestion({
+    form,
+    groupId: group.id,
+    enabled: canSuggestCategory,
+    isReimbursement: !!form.watch('isReimbursement'),
+  })
+  const isCategorySuggested = categorySuggestion.suggestedId != null
+  /** The category to announce: one picked from the title, or General again. */
+  const announcedCategory =
+    categorySuggestion.suggestedId !== undefined &&
+    categories.find(({ id }) => id === (categorySuggestion.suggestedId ?? 0))
 
   useEffect(() => {
     setShareEdits(new Map())
@@ -627,7 +646,17 @@ export function ExpenseForm({
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(submit)}>
+      <form
+        onSubmit={async (event) => {
+          categorySuggestion.pause()
+          try {
+            await form.handleSubmit(submit, categorySuggestion.resume)(event)
+          } catch (error) {
+            categorySuggestion.resume()
+            throw error
+          }
+        }}
+      >
         <Card>
           <CardHeader>
             <CardTitle>
@@ -646,8 +675,13 @@ export function ExpenseForm({
                       placeholder={t(`${sExpense}.TitleField.placeholder`)}
                       className="text-base"
                       {...field}
+                      onChange={(event) => {
+                        field.onChange(event)
+                        categorySuggestion.onTitleChange()
+                      }}
                       onBlur={async () => {
                         field.onBlur() // avoid skipping other blur event listeners since we overwrite `field`
+                        categorySuggestion.onTitleBlur()
                         // Skip empty titles: tabbing through the field would
                         // otherwise spend an API call to categorise "".
                         if (
@@ -872,16 +906,45 @@ export function ExpenseForm({
               render={({ field }) => (
                 <FormItem className="sm:order-2">
                   <FormLabel>{t('categoryField.label')}</FormLabel>
-                  <CategorySelector
-                    categories={categories}
-                    defaultValue={
-                      form.watch(field.name) as number // may be overwritten externally
-                    }
-                    onValueChange={field.onChange}
-                    isLoading={isCategoryLoading}
-                  />
-                  <FormDescription>
-                    {t(`${sExpense}.categoryFieldDescription`)}
+                  <FormControl>
+                    <CategorySelector
+                      categories={categories}
+                      defaultValue={
+                        form.watch(field.name) as number // may be overwritten externally
+                      }
+                      onValueChange={field.onChange}
+                      onUserPick={categorySuggestion.onUserPick}
+                      isLoading={isCategoryLoading}
+                    />
+                  </FormControl>
+                  {/* Tells screen readers about a change they did not make. */}
+                  <span role="status" className="sr-only">
+                    {announcedCategory &&
+                      tCategories(
+                        `${announcedCategory.grouping}.${announcedCategory.name}`,
+                      )}
+                    {isCategorySuggested &&
+                      `. ${t('categoryField.pickedFromTitle')}`}
+                  </span>
+                  {/* Both hints always take up their space, so that nothing
+                      moves when one replaces the other. */}
+                  <FormDescription className="grid *:[grid-area:1/1]">
+                    <span className={cn(isCategorySuggested && 'invisible')}>
+                      {t(`${sExpense}.categoryFieldDescription`)}
+                    </span>
+                    {canSuggestCategory && (
+                      <span
+                        className={cn(
+                          // The primary color alone is too light for small text.
+                          'text-[color:color-mix(in_srgb,hsl(var(--primary))_65%,hsl(var(--foreground)))]',
+                          !isCategorySuggested && 'invisible',
+                        )}
+                      >
+                        {/* Isolated, as the text may be a fallback in English on
+                            a right-to-left page. */}
+                        <bdi>{t('categoryField.pickedFromTitle')}</bdi>
+                      </span>
+                    )}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>
