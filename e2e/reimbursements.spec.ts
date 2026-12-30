@@ -29,7 +29,7 @@ test('settles a debt through "Mark as paid"', async ({ page }) => {
   await expectBalance(page, 'Bob', -50)
 
   const row = reimbursementRow(page, 'Bob', 'Alice')
-  await expect(row).toContainText('Bob owes Alice')
+  await expect(row).toContainText(/^Bob\s*Alice/)
   await expect(row).toContainText(money(50))
 
   await row.getByRole('link', { name: 'Mark as paid' }).click()

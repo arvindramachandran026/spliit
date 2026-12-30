@@ -5,6 +5,7 @@ import {
   fieldByLabel,
   fillStable,
   money,
+  parseCents,
   selectRadixOption,
   setChecked,
 } from './ui'
@@ -275,18 +276,49 @@ export function daysAgo(n: number): string {
   return date.toISOString().slice(0, 10)
 }
 
-export function balanceRow(page: Page, participant: string): Locator {
-  return page.locator(
-    `[data-testid="balance-row"][data-participant="${participant}"]`,
-  )
+/**
+ * What the Balances tab says `participant` is owed (positive) or owes
+ * (negative), or null while it is still loading.
+ *
+ * The page lists only who owes whom, so a balance is the sum of the rows
+ * paying the participant minus those they pay. Everything is read in a single
+ * evaluation, so a re-render cannot mix rows of two different states.
+ */
+async function shownBalance(
+  page: Page,
+  participant: string,
+): Promise<string | null> {
+  const entries = await page
+    .getByTestId('reimbursement-row')
+    .or(page.getByText(/doesn.t need any reimbursement/))
+    .evaluateAll((elements) =>
+      elements.map((element) => ({
+        from: element.getAttribute('data-from'),
+        to: element.getAttribute('data-to'),
+        amount: element.querySelector('.tabular-nums')?.textContent ?? '',
+      })),
+    )
+  if (entries.length === 0) return null
+
+  let cents = 0
+  for (const { from, to, amount } of entries) {
+    if (from === participant) cents -= parseCents(amount)
+    if (to === participant) cents += parseCents(amount)
+  }
+  return money(cents / 100)
 }
 
+/** Asserts the exact balance the Balances tab implies for a participant. */
 export async function expectBalance(
   page: Page,
   participant: string,
   amount: number,
 ): Promise<void> {
-  await expect(balanceRow(page, participant)).toContainText(money(amount))
+  await expect
+    .poll(() => shownBalance(page, participant), {
+      message: `balance of ${participant}`,
+    })
+    .toBe(money(amount))
 }
 
 export function reimbursementRow(

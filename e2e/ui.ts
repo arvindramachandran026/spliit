@@ -34,6 +34,20 @@ export function normalizeMoney(value: string): string {
 }
 
 /**
+ * The inverse of money(), in cents so that amounts can be summed exactly.
+ * Throws unless the text is precisely what money() prints, so that a different
+ * currency or an unexpected format can never be misread as a number.
+ */
+export function parseCents(value: string): number {
+  const text = normalizeMoney(value)
+  const amount = Number(text.replace(/[^\d.-]/g, ''))
+  if (text !== normalizeMoney(money(amount))) {
+    throw new Error(`Not an amount as formatted by money(): "${value}"`)
+  }
+  return Math.round(amount * 100)
+}
+
+/**
  * Fills a react-hook-form input and proves the value stuck.
  *
  * Every form field here is controlled by RHF inside a client component that is
