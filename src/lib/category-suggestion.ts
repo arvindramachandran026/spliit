@@ -1,10 +1,14 @@
+import { getTitleWords } from '@/lib/categories'
 import {
   builtInCategories,
   categoryKeywords,
   ignoredPhrases,
 } from '@/lib/category-keywords'
 
+export { getTitleWords }
+
 export type CategorizedTitle = { title: string; categoryId: number }
+export type CustomCategory = { id: number; name: string }
 
 /** Words that can be left out of a title without changing what it is about. */
 const FILLER_WORDS = new Set(
@@ -19,22 +23,6 @@ const PLACE_PREPOSITIONS = new Set(['at', 'from', 'near', 'to'])
 
 const DATE_PART_PATTERN =
   /^(\p{N}+(st|nd|rd|th)?|jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sept?(ember)?|oct(ober)?|nov(ember)?|dec(ember)?)$/u
-
-/**
- * The words of a title, without case, accents and punctuation. Only the marks
- * used with Latin, Greek and Cyrillic letters count as accents: in other
- * scripts, such as Devanagari, marks are vowels.
- */
-export function getTitleWords(title: string): string[] {
-  return title
-    .normalize('NFKD')
-    .toLowerCase()
-    .replace(/[\u0300-\u036f]/g, '')
-    .normalize('NFC')
-    .replace(/['\u2018\u2019\u200b-\u200d\ufeff]/g, '')
-    .split(/[^\p{L}\p{M}\p{N}]+/u)
-    .filter(Boolean)
-}
 
 const isDatePart = (word: string) => DATE_PART_PATTERN.test(word)
 
@@ -117,6 +105,31 @@ export function suggestFromKeywords(title: string): number | null {
   return ids.length === 1 ? ids[0] : null
 }
 
+/**
+ * The ids of the categories a group added whose names are in the words, whole.
+ * A name within a longer one that is there too does not count: "Temple pass"
+ * is not about "Temple".
+ */
+function findCustomCategories(
+  words: string[],
+  customCategories: CustomCategory[],
+): number[] {
+  const has = (text: string, phrase: string) =>
+    ` ${text} `.includes(` ${phrase} `)
+  const text = words.join(' ')
+  const found = customCategories
+    .map(({ id, name }) => ({ id, phrase: getTitleWords(name).join(' ') }))
+    .filter(({ phrase }) => phrase && has(text, phrase))
+  return found
+    .filter(
+      ({ phrase }) =>
+        !found.some(
+          (other) => other.phrase !== phrase && has(other.phrase, phrase),
+        ),
+    )
+    .map(({ id }) => id)
+}
+
 /** The most frequent category, the one used last among equals. */
 function pickCategory(expenses: CategorizedTitle[]): number | null {
   const counts = new Map<number, number>()
@@ -145,14 +158,22 @@ const getSignificantWords = (title: string) =>
 /**
  * Whether two titles are likely about the same thing: all the words of one are
  * in the other and are at least half of it, and none of the additional words
- * is a keyword. "Office" is like "Office commute" but not "Office lunch".
+ * is a keyword or a category the group added. "Office" is like "Office commute"
+ * but not "Office lunch".
  */
-function areSimilar(a: Set<string>, b: Set<string>): boolean {
+function areSimilar(
+  a: Set<string>,
+  b: Set<string>,
+  customCategories: CustomCategory[],
+): boolean {
   const [short, long] = a.size <= b.size ? [a, b] : [b, a]
   if (short.size === 0 || short.size * 2 < long.size) return false
   for (const word of short) if (!long.has(word)) return false
   const additional = [...long].filter((word) => !short.has(word))
-  return findKeywordCategories(additional).length === 0
+  return (
+    findKeywordCategories(additional).length === 0 &&
+    findCustomCategories(additional, customCategories).length === 0
+  )
 }
 
 /**
@@ -162,6 +183,7 @@ function areSimilar(a: Set<string>, b: Set<string>): boolean {
 export function suggestFromHistory(
   title: string,
   expenses: CategorizedTitle[],
+  customCategories: CustomCategory[] = [],
 ): number | null {
   const normalizedTitle = normalizeTitle(title)
   if (!normalizedTitle) return null
@@ -173,7 +195,7 @@ export function suggestFromHistory(
   const words = getSignificantWords(title)
   return pickCategory(
     expenses.filter((expense) =>
-      areSimilar(words, getSignificantWords(expense.title)),
+      areSimilar(words, getSignificantWords(expense.title), customCategories),
     ),
   )
 }
@@ -182,6 +204,12 @@ export function suggestFromHistory(
 export function suggestCategory(
   title: string,
   expenses: CategorizedTitle[],
+  customCategories: CustomCategory[] = [],
 ): number | null {
-  return suggestFromHistory(title, expenses) ?? suggestFromKeywords(title)
+  const fromHistory = suggestFromHistory(title, expenses, customCategories)
+  if (fromHistory !== null) return fromHistory
+
+  const ids = findCustomCategories(getTitleWords(title), customCategories)
+  if (ids.length > 0) return ids.length === 1 ? ids[0] : null
+  return suggestFromKeywords(title)
 }

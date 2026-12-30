@@ -5,6 +5,12 @@ import {
   RecurrenceRule,
   RecurringExpenseLink,
 } from '@/generated/prisma/client'
+import {
+  CUSTOM_GROUPING,
+  getCategoryNameKey,
+  MAX_CUSTOM_CATEGORIES,
+} from '@/lib/categories'
+import { builtInCategories } from '@/lib/category-keywords'
 import { suggestCategory } from '@/lib/category-suggestion'
 import {
   ExpenseMonth,
@@ -15,6 +21,7 @@ import { prisma } from '@/lib/prisma'
 import { randomId } from '@/lib/random'
 import { nextRecurringDate, usesAnchorDay } from '@/lib/recurrence'
 import { ExpenseFormValues, GroupFormValues } from '@/lib/schemas'
+import { TRPCError } from '@trpc/server'
 
 // Re-exported for backwards compatibility with existing server-side importers.
 export { randomId }
@@ -59,6 +66,7 @@ export async function createExpense(
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
   }
+  await checkCategory(expenseFormValues.category, groupId)
 
   await logActivity(groupId, ActivityType.CREATE_EXPENSE, {
     participantId,
@@ -234,6 +242,8 @@ export async function updateExpense(
     if (!group.participants.some((p) => p.id === participant))
       throw new Error(`Invalid participant ID: ${participant}`)
   }
+  if (expenseFormValues.category !== existingExpense.categoryId)
+    await checkCategory(expenseFormValues.category, existingExpense.groupId)
 
   await logActivity(groupId, ActivityType.UPDATE_EXPENSE, {
     participantId,
@@ -410,36 +420,122 @@ export async function getGroup(groupId: string) {
   })
 }
 
-export async function getCategories() {
-  return prisma.category.findMany()
+const categorySelect = {
+  id: true,
+  grouping: true,
+  name: true,
+} satisfies Prisma.CategorySelect
+
+/** Matches the built-in categories, and those of the given group only. */
+const availableTo = (groupId?: string): Prisma.CategoryWhereInput => ({
+  OR: [
+    { groupId: null },
+    // `equals`, as server actions pass on whatever they are called with: an
+    // object given in place of an id is then rejected, not taken as a filter.
+    ...(groupId ? [{ groupId: { equals: groupId } }] : []),
+  ],
+})
+
+/**
+ * Returns the built-in categories, followed by those the given group added.
+ * Without a group, there are only the former: the names a group typed must
+ * never reach another one.
+ */
+export async function getCategories(groupId?: string) {
+  return prisma.category.findMany({
+    select: categorySelect,
+    where: availableTo(groupId),
+    orderBy: { id: 'asc' },
+  })
+}
+
+/**
+ * Adds a category for a group only. If the group already has one with the same
+ * name but for its case and accents, or if a built-in one is named so, returns
+ * that one instead.
+ */
+export async function createCategory(groupId: string, name: string) {
+  return prisma.$transaction(async (transaction) => {
+    // Makes simultaneous requests for the same group wait for each other, so
+    // that each sees what the previous one added. This lock does not hold up
+    // adding expenses.
+    const groups = await transaction.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "Group" WHERE "id" = ${groupId} FOR NO KEY UPDATE`
+    if (groups.length === 0)
+      throw new TRPCError({ code: 'NOT_FOUND', message: 'Group not found' })
+
+    const categories = await transaction.category.findMany({
+      select: categorySelect,
+      where: availableTo(groupId),
+      orderBy: { id: 'asc' },
+    })
+    const key = getCategoryNameKey(name)
+    const existing = categories.find(
+      (category) => getCategoryNameKey(category.name) === key,
+    )
+    if (existing) return existing
+
+    const customCount = categories.filter(
+      ({ grouping }) => grouping === CUSTOM_GROUPING,
+    ).length
+    if (customCount >= MAX_CUSTOM_CATEGORIES)
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: `A group can add up to ${MAX_CUSTOM_CATEGORIES} categories`,
+      })
+
+    return transaction.category.create({
+      select: categorySelect,
+      data: { grouping: CUSTOM_GROUPING, name, groupId },
+    })
+  })
+}
+
+const builtInCategoryIds = new Set<number>(builtInCategories.map(([id]) => id))
+
+/** Throws unless expenses of the group can have this category. */
+async function checkCategory(categoryId: number, groupId: string) {
+  if (builtInCategoryIds.has(categoryId)) return
+  const category = await prisma.category.findFirst({
+    select: { id: true },
+    where: { id: categoryId, ...availableTo(groupId) },
+  })
+  if (!category) throw new Error(`Invalid category ID: ${categoryId}`)
 }
 
 const CATEGORY_HISTORY_SIZE = 500
 
 /**
  * Returns the id of the category that suits the title of a new expense, from
- * the past expenses of the group or else from keywords, or null.
+ * the past expenses of the group, or else the names of the categories it added,
+ * or else keywords, or null.
  */
 export async function getSuggestedCategoryId(groupId: string, title: string) {
-  const pastExpenses = await prisma.expense.findMany({
-    select: { title: true, categoryId: true },
-    where: {
-      groupId,
-      isReimbursement: false,
-      // General is the default, so it does not tell what the user would choose,
-      // and Payment is for reimbursements.
-      categoryId: { notIn: [0, 1] },
-    },
-    orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
-    take: CATEGORY_HISTORY_SIZE,
-  })
-  return suggestCategory(title, pastExpenses)
+  const [pastExpenses, customCategories] = await Promise.all([
+    prisma.expense.findMany({
+      select: { title: true, categoryId: true },
+      where: {
+        groupId,
+        isReimbursement: false,
+        // General is the default, so it does not tell what the user would
+        // choose, and Payment is for reimbursements.
+        categoryId: { notIn: [0, 1] },
+      },
+      orderBy: [{ expenseDate: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+      take: CATEGORY_HISTORY_SIZE,
+    }),
+    prisma.category.findMany({
+      select: { id: true, name: true },
+      where: { groupId },
+    }),
+  ])
+  return suggestCategory(title, pastExpenses, customCategories)
 }
 
 /** What the list shows of an expense. */
 const listedExpenseSelect = {
   amount: true,
-  category: true,
+  category: { select: categorySelect },
   createdAt: true,
   expenseDate: true,
   id: true,

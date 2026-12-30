@@ -1,4 +1,5 @@
-import { Category, Group } from '@/generated/prisma/browser'
+import { Group } from '@/generated/prisma/browser'
+import { CategoryInfo } from '@/lib/categories'
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
 import { Currency, getCurrency } from './currency'
@@ -58,8 +59,9 @@ export function formatDateOnly(
   })
 }
 
-export function formatCategoryForAIPrompt(category: Category) {
-  return `"${category.grouping}/${category.name}" (ID: ${category.id})`
+export function formatCategoryForAIPrompt(category: CategoryInfo) {
+  // Quoted as JSON, since names that users typed may contain quotes.
+  return `${JSON.stringify(`${category.grouping}/${category.name}`)} (ID: ${category.id})`
 }
 
 /**

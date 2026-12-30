@@ -1,4 +1,7 @@
 import {
+  createCategory,
+  createExpense,
+  getCategories,
   getClosestExpenses,
   getGroupExpenseMonths,
   getGroupExpenses,
@@ -12,7 +15,9 @@ jest.mock('./prisma', () => ({
   prisma: {
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
+    category: { findFirst: jest.fn(), findMany: jest.fn() },
     expense: {
+      create: jest.fn(),
       findMany: jest.fn(),
       findUnique: jest.fn(),
       groupBy: jest.fn(),
@@ -319,8 +324,19 @@ describe('getSuggestedCategoryId', () => {
     { groupId: 'group-2', title: 'Netflix', categoryId: 5 },
   ]
 
+  const customCategories = [
+    { id: 1000, name: 'Temple', groupId: 'group-1' },
+    { id: 1001, name: 'Uber', groupId: 'group-2' },
+  ]
+
   beforeEach(() => {
     jest.clearAllMocks()
+    jest
+      .mocked(prisma.category.findMany)
+      .mockImplementation((async ({ where }: { where: { groupId: string } }) =>
+        customCategories.filter(
+          ({ groupId }) => groupId === where.groupId,
+        )) as never)
     findMany.mockImplementation((async ({
       where,
     }: {
@@ -351,6 +367,12 @@ describe('getSuggestedCategoryId', () => {
   it('ignores General, Payment and reimbursements', async () => {
     expect(await getSuggestedCategoryId('group-1', 'Uber')).toBe(35)
     expect(await getSuggestedCategoryId('group-1', 'Zomato')).toBe(8)
+  })
+
+  it('knows the categories the group added, and only those', async () => {
+    expect(await getSuggestedCategoryId('group-1', 'Temple taxi')).toBe(1000)
+    expect(await getSuggestedCategoryId('group-2', 'Temple taxi')).toBe(35)
+    expect(await getSuggestedCategoryId('group-2', 'Uber')).toBe(1001)
   })
 
   it('returns null when nothing matches', async () => {
@@ -599,6 +621,189 @@ describe('updateExpense', () => {
     expect(link?.update).toEqual({
       nextExpenseDate: new Date(Date.UTC(2025, 0, 22)),
       anchorDay: null,
+    })
+  })
+})
+
+describe('categories', () => {
+  type Row = {
+    id: number
+    grouping: string
+    name: string
+    groupId: string | null
+  }
+  let rows: Row[]
+  /** What Postgres would match, for the filters these functions use. */
+  const matches = (row: Row, where: any) =>
+    (where.id === undefined || row.id === where.id) &&
+    where.OR.some(({ groupId }: any) =>
+      groupId === null
+        ? row.groupId === null
+        : row.groupId === (groupId.equals as string),
+    )
+  const findMany = async ({ where }: any) =>
+    rows.filter((row) => matches(row, where))
+  const create = jest.fn(async ({ data }: any) => {
+    const row = { id: 1000 + rows.length, ...data }
+    rows.push(row)
+    return row
+  })
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    rows = [
+      { id: 0, grouping: 'Uncategorized', name: 'General', groupId: null },
+      { id: 35, grouping: 'Transportation', name: 'Taxi', groupId: null },
+      { id: 1000, grouping: 'Custom', name: 'Temple', groupId: 'group-1' },
+      { id: 1001, grouping: 'Custom', name: 'Secret', groupId: 'group-2' },
+    ]
+    jest.mocked(prisma.category.findMany).mockImplementation(findMany as never)
+    jest
+      .mocked(prisma.category.findFirst)
+      .mockImplementation(
+        (async (args: any) => (await findMany(args))[0] ?? null) as never,
+      )
+    jest.mocked(prisma.$transaction).mockImplementation((async (run: any) =>
+      run({
+        $queryRaw: async (_: unknown, id: string) =>
+          ['group-1', 'group-2'].includes(id) ? [{ id }] : [],
+        category: { findMany, create },
+      })) as never)
+  })
+
+  const names = async (groupId?: string) =>
+    (await getCategories(groupId)).map(({ name }) => name)
+
+  it('lists the built-in ones, and those of the given group only', async () => {
+    expect(await names()).toEqual(['General', 'Taxi'])
+    expect(await names('')).toEqual(['General', 'Taxi'])
+    expect(await names('group-1')).toEqual(['General', 'Taxi', 'Temple'])
+    expect(await names('group-2')).toEqual(['General', 'Taxi', 'Secret'])
+    expect(await names('group-3')).toEqual(['General', 'Taxi'])
+  })
+
+  it('adds a category for the group', async () => {
+    expect(await createCategory('group-1', 'Ferry')).toMatchObject({
+      name: 'Ferry',
+      grouping: 'Custom',
+    })
+    expect(await names('group-1')).toContain('Ferry')
+    expect(await names('group-2')).not.toContain('Ferry')
+    expect(await names()).not.toContain('Ferry')
+  })
+
+  it.each([
+    ['temple', 1000],
+    ['TEMPLÉ', 1000],
+    ['taxi', 35],
+    ['General', 0],
+  ])('returns the existing category for %s', async (name, id) => {
+    expect((await createCategory('group-1', name)).id).toBe(id)
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('does not take the name of another group for its own', async () => {
+    const { id } = await createCategory('group-1', 'Secret')
+    expect(id).not.toBe(1001)
+  })
+
+  it('limits how many a group can add', async () => {
+    for (let i = 1; i < 50; i++) await createCategory('group-1', `Name ${i}`)
+    await expect(createCategory('group-1', 'One more')).rejects.toMatchObject({
+      code: 'PRECONDITION_FAILED',
+      message: 'A group can add up to 50 categories',
+    })
+    // Neither an existing one nor another group is affected.
+    expect((await createCategory('group-1', 'temple')).id).toBe(1000)
+    expect((await createCategory('group-2', 'One more')).name).toBe('One more')
+  })
+
+  it('rejects an unknown group', async () => {
+    await expect(createCategory('group-3', 'Ferry')).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    })
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  describe('of an expense', () => {
+    const values = (category: number) =>
+      ({
+        expenseDate: new Date('2026-12-01'),
+        title: 'Expense',
+        category,
+        amount: 100,
+        paidBy: 'participant-1',
+        paidFor: [{ participant: 'participant-1', shares: 100 }],
+        splitMode: 'EVENLY',
+        isReimbursement: false,
+        documents: [],
+        recurrenceRule: 'NONE',
+      }) as unknown as ExpenseFormValues
+
+    function storeExpense(categoryId: number, groupId = 'group-1') {
+      jest.mocked(prisma.expense.findUnique).mockResolvedValue({
+        id: 'expense-1',
+        groupId,
+        categoryId,
+        expenseDate: new Date('2026-12-01'),
+        recurrenceRule: 'NONE',
+        recurringExpenseLink: null,
+        paidFor: [],
+        documents: [],
+      } as never)
+    }
+
+    beforeEach(() => {
+      jest.mocked(prisma.group.findUnique).mockResolvedValue({
+        id: 'group-1',
+        participants: [{ id: 'participant-1' }],
+      } as never)
+    })
+
+    it.each([0, 35, 1000])('can be %i when creating', async (id) => {
+      await createExpense(values(id), 'group-1')
+      expect(
+        jest.mocked(prisma.expense.create).mock.lastCall![0].data.categoryId,
+      ).toBe(id)
+    })
+
+    it.each([1001, 4242, -1])('cannot be %i when creating', async (id) => {
+      await expect(createExpense(values(id), 'group-1')).rejects.toThrow(
+        `Invalid category ID: ${id}`,
+      )
+      expect(prisma.expense.create).not.toHaveBeenCalled()
+      expect(prisma.activity.create).not.toHaveBeenCalled()
+    })
+
+    it.each([0, 35, 1000])('can be %i when updating', async (id) => {
+      storeExpense(35)
+      await updateExpense('group-1', 'expense-1', values(id))
+      expect(
+        jest.mocked(prisma.expense.update).mock.lastCall![0].data.categoryId,
+      ).toBe(id)
+    })
+
+    it('cannot be one of another group when updating', async () => {
+      storeExpense(35)
+      await expect(
+        updateExpense('group-1', 'expense-1', values(1001)),
+      ).rejects.toThrow('Invalid category ID: 1001')
+      expect(prisma.expense.update).not.toHaveBeenCalled()
+      expect(prisma.activity.create).not.toHaveBeenCalled()
+    })
+
+    it('must be one of the group the expense is really in', async () => {
+      storeExpense(35, 'group-2')
+      await expect(
+        updateExpense('group-1', 'expense-1', values(1000)),
+      ).rejects.toThrow('Invalid category ID: 1000')
+    })
+
+    it('is not checked again when it does not change', async () => {
+      storeExpense(4242)
+      await updateExpense('group-1', 'expense-1', values(4242))
+      expect(prisma.expense.update).toHaveBeenCalled()
+      expect(prisma.category.findFirst).not.toHaveBeenCalled()
     })
   })
 })

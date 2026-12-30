@@ -1,3 +1,4 @@
+import { CategoryName } from '@/components/category-name'
 import { CategorySelector } from '@/components/category-selector'
 import { CurrencySelector } from '@/components/currency-selector'
 import { ExpenseDocumentsInput } from '@/components/expense-documents-input'
@@ -192,7 +193,6 @@ export function ExpenseForm({
   runtimeFeatureFlags: RuntimeFeatureFlags
 }) {
   const t = useTranslations('ExpenseForm')
-  const tCategories = useTranslations('Categories')
   const locale = useLocale() as Locale
   const isCreate = expense === undefined
   const searchParams = useSearchParams()
@@ -290,9 +290,11 @@ export function ExpenseForm({
             originalCurrency: group.currencyCode ?? undefined,
             originalAmount: undefined,
             conversionRate: undefined,
-            category: searchParams.get('categoryId')
-              ? Number(searchParams.get('categoryId'))
-              : 0, // category with Id 0 is General
+            // category with Id 0 is General, also for one the group cannot use
+            category:
+              categories.find(
+                ({ id }) => String(id) === searchParams.get('categoryId'),
+              )?.id ?? 0,
             // paid for all, split evenly
             paidFor: defaultSplittingOptions.paidFor,
             paidBy: getSelectedPayer(),
@@ -691,6 +693,7 @@ export function ExpenseForm({
                           setCategoryLoading(true)
                           const { categoryId } = await extractCategoryFromTitle(
                             field.value,
+                            group.id,
                           )
                           form.setValue('category', categoryId)
                           setCategoryLoading(false)
@@ -904,10 +907,11 @@ export function ExpenseForm({
               control={form.control}
               name="category"
               render={({ field }) => (
-                <FormItem className="sm:order-2">
+                <FormItem className="min-w-0 sm:order-2">
                   <FormLabel>{t('categoryField.label')}</FormLabel>
                   <FormControl>
                     <CategorySelector
+                      group={group}
                       categories={categories}
                       defaultValue={
                         form.watch(field.name) as number // may be overwritten externally
@@ -919,10 +923,9 @@ export function ExpenseForm({
                   </FormControl>
                   {/* Tells screen readers about a change they did not make. */}
                   <span role="status" className="sr-only">
-                    {announcedCategory &&
-                      tCategories(
-                        `${announcedCategory.grouping}.${announcedCategory.name}`,
-                      )}
+                    {announcedCategory && (
+                      <CategoryName category={announcedCategory} />
+                    )}
                     {isCategorySuggested &&
                       `. ${t('categoryField.pickedFromTitle')}`}
                   </span>

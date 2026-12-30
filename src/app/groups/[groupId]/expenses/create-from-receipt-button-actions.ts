@@ -18,7 +18,10 @@ const receiptResponseSchema = z.object({
   title: z.string(),
 })
 
-export async function extractExpenseInformationFromImage(imageUrl: string) {
+export async function extractExpenseInformationFromImage(
+  imageUrl: string,
+  groupId?: string,
+) {
   'use server'
 
   // Enforce the feature flag server-side: the UI gate only hides the button, it
@@ -35,7 +38,7 @@ export async function extractExpenseInformationFromImage(imageUrl: string) {
     throw new Error('Invalid image URL.')
   }
 
-  const categories = await getCategories()
+  const categories = await getCategories(groupId)
   const openai = getOpenAIClient()
 
   const completion = await openai.chat.completions.create({

@@ -1,4 +1,4 @@
-import { Category } from '@/generated/prisma/browser'
+import { CategoryInfo, CUSTOM_GROUPING } from '@/lib/categories'
 import {
   Armchair,
   Baby,
@@ -35,6 +35,7 @@ import {
   Shirt,
   ShoppingCart,
   Stethoscope,
+  Tag,
   ThermometerSun,
   Train,
   Trash,
@@ -46,8 +47,13 @@ import {
 export function CategoryIcon({
   category,
   ...props
-}: { category: Category | null } & LucideProps) {
-  const Icon = getCategoryIcon(`${category?.grouping}/${category?.name}`)
+}: {
+  category: Pick<CategoryInfo, 'grouping' | 'name'> | null
+} & LucideProps) {
+  const Icon =
+    category?.grouping === CUSTOM_GROUPING
+      ? Tag
+      : getCategoryIcon(`${category?.grouping}/${category?.name}`)
   // eslint-disable-next-line react-hooks/static-components
   return <Icon {...props} />
 }

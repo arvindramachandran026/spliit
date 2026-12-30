@@ -1,5 +1,6 @@
 'use client'
 
+import { CategoryName } from '@/components/category-name'
 import { MonthlySpendingGrouping } from '@/lib/monthly-spending'
 import { cn } from '@/lib/utils'
 import {
@@ -52,9 +53,13 @@ export function MonthlySpendingLegend({
               grouping={grouping}
             />
           </span>
-          <span className="truncate">
-            {getCategoryLabel(category, grouping, tCategories)}
-          </span>
+          {grouping === 'category' ? (
+            <CategoryName category={category} className="truncate" />
+          ) : (
+            <span className="truncate">
+              {getCategoryLabel(category, grouping, tCategories)}
+            </span>
+          )}
         </div>
       ))}
     </div>

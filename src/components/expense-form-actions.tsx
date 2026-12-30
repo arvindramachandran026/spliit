@@ -17,8 +17,12 @@ const categoryResponseSchema = z.object({ categoryId: z.number() })
 /**
  * Attempt extraction of category from expense title
  * @param description Expense title or description. Only the first characters as defined in {@link limit} will be used.
+ * @param groupId Group of the expense, for the categories it added to be considered too.
  */
-export async function extractCategoryFromTitle(description: string) {
+export async function extractCategoryFromTitle(
+  description: string,
+  groupId?: string,
+) {
   'use server'
 
   // Enforce the feature flag server-side: the UI gate only hides the feature, it
@@ -28,7 +32,7 @@ export async function extractCategoryFromTitle(description: string) {
     throw new Error('Category extraction is not enabled.')
   }
 
-  const categories = await getCategories()
+  const categories = await getCategories(groupId)
   const openai = getOpenAIClient()
 
   const completion = await openai.chat.completions.create({

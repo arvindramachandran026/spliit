@@ -5,6 +5,7 @@ import {
   extractExpenseInformationFromImage,
   ReceiptExtractedInfo,
 } from '@/app/groups/[groupId]/expenses/create-from-receipt-button-actions'
+import { CategoryName } from '@/components/category-name'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,6 +27,7 @@ import {
 import { ToastAction } from '@/components/ui/toast'
 import { useToast } from '@/components/ui/use-toast'
 import { useAnalytics } from '@/lib/analytics/context'
+import { getGroupingLabel } from '@/lib/categories'
 import { useMediaQuery } from '@/lib/hooks'
 import {
   formatCurrency,
@@ -81,11 +83,12 @@ export function CreateFromReceiptButton() {
 function ReceiptDialogContent() {
   const { groupId, group } = useCurrentGroup()
   const sendEvent = useAnalytics()
-  const { data: categoriesData } = trpc.categories.list.useQuery()
+  const { data: categoriesData } = trpc.categories.list.useQuery({ groupId })
   const categories = categoriesData?.categories
 
   const locale = useLocale()
   const t = useTranslations('CreateFromReceipt')
+  const tCategories = useTranslations('Categories')
   const [pending, setPending] = useState(false)
   const { uploadToS3, FileInput, openFileDialog } = usePresignedUpload()
   const { toast } = useToast()
@@ -119,7 +122,7 @@ function ReceiptDialogContent() {
         let { url } = await uploadToS3(file)
         console.log('Extracting information from receipt…')
         const { amount, categoryId, date, title } =
-          await extractExpenseInformationFromImage(url)
+          await extractExpenseInformationFromImage(url, groupId)
         const { width, height } = await getImageData(file)
         setReceiptInfo({ amount, categoryId, date, title, url, width, height })
       } catch (err) {
@@ -194,9 +197,17 @@ function ReceiptDialogContent() {
                       category={receiptInfoCategory}
                       className="inline w-4 h-4 mr-2"
                     />
-                    <span className="mr-1">{receiptInfoCategory.grouping}</span>
+                    <span className="mr-1">
+                      {getGroupingLabel(
+                        receiptInfoCategory.grouping,
+                        tCategories,
+                      )}
+                    </span>
                     <ChevronRight className="inline w-3 h-3 mr-1" />
-                    <span>{receiptInfoCategory.name}</span>
+                    <CategoryName
+                      category={receiptInfoCategory}
+                      className="min-w-0 break-words"
+                    />
                   </div>
                 ) : (
                   <Unknown />

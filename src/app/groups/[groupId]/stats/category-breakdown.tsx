@@ -6,6 +6,7 @@ import {
   StatBar,
   StatBarListSkeleton,
 } from '@/app/groups/[groupId]/stats/stat-bar'
+import { CategoryName } from '@/components/category-name'
 import {
   Card,
   CardContent,
@@ -13,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { getIsolatedCategoryLabel } from '@/lib/categories'
 import { Currency } from '@/lib/currency'
 import { CategorySpending } from '@/lib/totals'
 import { formatCurrency } from '@/lib/utils'
@@ -77,7 +79,7 @@ function CategoryBars({
   to?: string
 }) {
   const locale = useLocale()
-  const t = useTranslations('Categories')
+  const tCategories = useTranslations('Categories')
   const tByCategory = useTranslations('Stats.ByCategory')
   const [selected, setSelected] = useState<CategorySpending | null>(null)
   const total = categories.reduce((sum, category) => sum + category.total, 0)
@@ -106,22 +108,19 @@ function CategoryBars({
               onClick={() => setSelected(category)}
               className="group -mx-2 flex w-full cursor-pointer flex-col gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={tByCategory('showExpenses', {
-                category: t(`${category.grouping}.${category.name}`),
+                category: getIsolatedCategoryLabel(category, tCategories),
               })}
             >
               <div className="flex items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                   <CategoryIcon
-                    category={{
-                      id: category.categoryId,
-                      grouping: category.grouping,
-                      name: category.name,
-                    }}
+                    category={category}
                     className="h-4 w-4 shrink-0 text-muted-foreground"
                   />
-                  <span className="min-w-0 break-words">
-                    {t(`${category.grouping}.${category.name}`)}
-                  </span>
+                  <CategoryName
+                    category={category}
+                    className="min-w-0 break-words"
+                  />
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <span className="tabular-nums text-muted-foreground">
@@ -149,14 +148,13 @@ function CategoryBars({
           selected && (
             <>
               <CategoryIcon
-                category={{
-                  id: selected.categoryId,
-                  grouping: selected.grouping,
-                  name: selected.name,
-                }}
+                category={selected}
                 className="h-4 w-4 shrink-0 text-muted-foreground"
               />
-              {t(`${selected.grouping}.${selected.name}`)}
+              <CategoryName
+                category={selected}
+                className="min-w-0 break-words"
+              />
             </>
           )
         }

@@ -1,6 +1,11 @@
 'use client'
 
 import { CategoryIcon } from '@/app/groups/[groupId]/expenses/category-icon'
+import {
+  CUSTOM_GROUPING,
+  getGroupingLabel,
+  getIsolatedCategoryLabel,
+} from '@/lib/categories'
 import { formatChartCurrency } from '@/lib/chart-currency'
 import {
   MonthlyCategorySpending,
@@ -16,6 +21,7 @@ import {
   HandHelping,
   Home,
   PlugZap,
+  Tag,
   Utensils,
 } from 'lucide-react'
 
@@ -41,16 +47,7 @@ export function GraphCategoryIcon({
     )
   }
 
-  return (
-    <CategoryIcon
-      category={{
-        id: category.categoryId ?? 0,
-        grouping: category.grouping,
-        name: category.name,
-      }}
-      className={className}
-    />
-  )
+  return <CategoryIcon category={category} className={className} />
 }
 
 function CategoryGroupIcon({
@@ -73,6 +70,8 @@ function CategoryGroupIcon({
       return <Bus className={className} />
     case 'Utilities':
       return <PlugZap className={className} />
+    case CUSTOM_GROUPING:
+      return <Tag className={className} />
     default:
       return <Banknote className={className} />
   }
@@ -84,10 +83,10 @@ export function getCategoryLabel(
   tCategories: (key: string) => string,
 ) {
   if (grouping === 'categoryGroup') {
-    return tCategories(`${category.grouping}.heading`)
+    return getGroupingLabel(category.grouping, tCategories)
   }
 
-  return tCategories(`${category.grouping}.${category.name}`)
+  return getIsolatedCategoryLabel(category, tCategories)
 }
 
 export function getCategoryHoverLabel({

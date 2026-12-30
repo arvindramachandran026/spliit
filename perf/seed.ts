@@ -142,15 +142,17 @@ async function main() {
   await client.connect()
 
   try {
-    // RESTART IDENTITY CASCADE, but never on Category (populated by migration
-    // 20240108194443_add_categories -- expenses reference it) or on
-    // _prisma_migrations.
+    // Never on Category (populated by migration 20240108194443_add_categories --
+    // expenses reference it) or on _prisma_migrations. Group is not truncated
+    // either: Category refers to it, so that would take CASCADE and empty
+    // Category too. Deleting the groups only deletes the categories they added.
     await client.query(`
       TRUNCATE TABLE
         "ExpensePaidFor", "ExpenseDocument", "RecurringExpenseLink",
-        "Activity", "Expense", "Participant", "Group"
-      RESTART IDENTITY CASCADE
+        "Activity", "Expense", "Participant"
+      RESTART IDENTITY
     `)
+    await client.query('DELETE FROM "Group"')
 
     const { rows: categories } = await client.query<{ id: number }>(
       'SELECT id FROM "Category" ORDER BY id ASC',

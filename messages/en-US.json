@@ -526,6 +526,12 @@
   "Categories": {
     "search": "Search category...",
     "noCategory": "No category found.",
+    "customHeading": "Added by this group",
+    "add": "Add “<isolated>{name}</isolated>” for this group",
+    "addDescription": "Everyone in <isolated>{group}</isolated> can then choose <isolated>{name}</isolated>. Other groups don’t see it.",
+    "nameTooLong": "A category name can have up to {max} characters.",
+    "addError": "The category could not be added. Please try again.",
+    "addLimit": "This group already has {max} categories of its own, which is the limit.",
     "Uncategorized": {
       "heading": "Uncategorized",
       "General": "General",

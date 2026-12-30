@@ -7,6 +7,7 @@ import {
   ignoredPhrases,
 } from './category-keywords'
 import {
+  CategorizedTitle,
   getTitleWords,
   normalizeTitle,
   suggestCategory,
@@ -300,4 +301,48 @@ describe('suggestCategory', () => {
       expect(suggestCategory(title, [])).toBeNull()
     },
   )
+})
+
+describe('categories a group added', () => {
+  const TEMPLE = 1000
+  const custom = [
+    { id: TEMPLE, name: 'Temple' },
+    { id: 1001, name: 'Temple pass' },
+    { id: 1002, name: 'Café {au} lait.' },
+    { id: 1003, name: '🛕' },
+    { id: 1004, name: 'मंदिर' },
+  ]
+  const suggest = (title: string, past: CategorizedTitle[] = []) =>
+    suggestCategory(title, past, custom)
+
+  it.each([
+    ['Temple', TEMPLE],
+    ['big TEMPLE visit', TEMPLE],
+    ['Taxi to the temple', TEMPLE],
+    ['Temple pass', 1001],
+    ['cafe au lait', 1002],
+    ['मंदिर दान', 1004],
+    ['Templeton', null],
+    ['Contemplate', null],
+    ['🛕', null],
+    ['Temple and cafe au lait', null],
+    ['Taxi', 35],
+  ])('picks for %j from their names: %j', (title, id) => {
+    expect(suggest(title)).toBe(id)
+  })
+
+  it('come after what the group chose before', () => {
+    const past = [
+      { title: 'Temple donation', categoryId: idOf('Donation') },
+      { title: 'Prasad', categoryId: TEMPLE },
+    ]
+    expect(suggest('Temple donation', past)).toBe(idOf('Donation'))
+    expect(suggest('prasad 2', past)).toBe(TEMPLE)
+  })
+
+  it('tell apart a title from a similar one', () => {
+    const past = history(['Lunch', 'Dining Out'])
+    expect(suggest('Temple lunch', past)).toBe(TEMPLE)
+    expect(suggest('Team lunch', past)).toBe(idOf('Dining Out'))
+  })
 })

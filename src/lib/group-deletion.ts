@@ -81,9 +81,14 @@ async function purgeGroup(groupId: string, now: Date) {
 
   // Deleting the group cascades to its participants, expenses and activities,
   // but documents are only detached from their expense, so they go explicitly.
+  // So do the expenses, for the categories the group added to be deleted after
+  // the expenses that use them, whatever the order of the cascades is.
   await prisma.$transaction([
     prisma.expenseDocument.deleteMany({
       where: { id: { in: documents.map((document) => document.id) } },
+    }),
+    prisma.expense.deleteMany({
+      where: { groupId, group: { deleteAt: { lte: now } } },
     }),
     prisma.group.delete({ where: { id: groupId, deleteAt: { lte: now } } }),
   ])
